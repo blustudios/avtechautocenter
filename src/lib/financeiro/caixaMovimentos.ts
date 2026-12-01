@@ -55,3 +55,25 @@ export async function deleteMovimento(m: Movimento) {
   if (error) throw error;
   await recalcSaldoDinheiro(m.mes_referencia);
 }
+
+export interface EdicaoMovimento { valor: number; data: string; descricao?: string; }
+
+export function validarEdicaoMovimento(
+  mov: Pick<Movimento, 'mes_referencia' | 'servico_pagamento_id'>,
+  patch: EdicaoMovimento,
+): string | null {
+  if (!(Number(patch.valor) > 0)) return 'Informe o valor';
+  if (!patch.data || patch.data.slice(0, 7) !== mov.mes_referencia.slice(0, 7)) return 'A data deve estar dentro do mês do extrato';
+  if (!mov.servico_pagamento_id && !(patch.descricao || '').trim()) return 'Descrição obrigatória';
+  return null;
+}
+
+export async function updateMovimento(m: Movimento, patch: EdicaoMovimento) {
+  const erro = validarEdicaoMovimento(m, patch);
+  if (erro) throw new Error(erro);
+  const upd: Record<string, unknown> = { valor: patch.valor, data: patch.data };
+  if (!m.servico_pagamento_id) upd.descricao = (patch.descricao || '').trim();
+  const { error } = await db.from('financeiro_caixa_movimentos').update(upd).eq('id', m.id);
+  if (error) throw error;
+  await recalcSaldoDinheiro(m.mes_referencia);
+}

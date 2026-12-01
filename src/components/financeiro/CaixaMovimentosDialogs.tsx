@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { addMonths, format } from 'date-fns';
-import { Trash2 } from 'lucide-react';
+import { addMonths, format, endOfMonth, parseISO } from 'date-fns';
+import { Trash2, Pencil } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
@@ -15,7 +15,7 @@ import { CurrencyInput } from '@/components/ui/currency-input';
 import { formatCurrency } from '@/lib/format';
 import { formatDateBR } from '@/lib/financeiro/dates';
 import { toast } from 'sonner';
-import { addMovimento, deleteMovimento, Movimento } from '@/lib/financeiro/caixaMovimentos';
+import { addMovimento, deleteMovimento, updateMovimento, validarEdicaoMovimento, Movimento } from '@/lib/financeiro/caixaMovimentos';
 
 const db = supabase as any;
 const today = () => format(new Date(), 'yyyy-MM-dd');
@@ -157,6 +157,7 @@ export function HistoricoCaixaDialog({ open, onOpenChange, mesRef, saldoAnterior
   const qc = useQueryClient();
   const { data: movs } = useMovimentos(mesRef, open);
   const [toDelete, setToDelete] = useState<Movimento | null>(null);
+  const [toEdit, setToEdit] = useState<Movimento | null>(null);
 
   let acc = saldoAnterior;
   const rows = (movs || []).map((m) => {
@@ -193,6 +194,9 @@ export function HistoricoCaixaDialog({ open, onOpenChange, mesRef, saldoAnterior
                 <span className={`text-sm font-semibold ${m.tipo === 'deposito' ? 'text-green-400' : 'text-red-400'}`}>
                   {m.tipo === 'deposito' ? '+' : '−'} {formatCurrency(Number(m.valor))}
                 </span>
+                <Button variant="ghost" size="icon" aria-label="Editar" onClick={() => setToEdit(m)}>
+                  <Pencil className="w-4 h-4 text-primary" />
+                </Button>
                 <Button variant="ghost" size="icon" aria-label="Apagar" onClick={() => setToDelete(m)}>
                   <Trash2 className="w-4 h-4 text-destructive" />
                 </Button>
@@ -202,6 +206,7 @@ export function HistoricoCaixaDialog({ open, onOpenChange, mesRef, saldoAnterior
         {!rows.length && <p className="text-sm text-muted-foreground py-3">Nenhuma movimentação neste mês.</p>}
         </div>
         <Button variant="outline" className="w-full" onClick={() => onOpenChange(false)}>Fechar</Button>
+        <EditarMovimentoDialog mov={toEdit} onClose={() => setToEdit(null)} />
         <AlertDialog open={!!toDelete} onOpenChange={(o) => !o && setToDelete(null)}>
           <AlertDialogContent>
             <AlertDialogHeader>
@@ -214,6 +219,57 @@ export function HistoricoCaixaDialog({ open, onOpenChange, mesRef, saldoAnterior
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function EditarMovimentoDialog({ mov, onClose }: { mov: Movimento | null; onClose: () => void }) {
+  const qc = useQueryClient();
+  const [valor, setValor] = useState('0');
+  const [data, setData] = useState('');
+  const [desc, setDesc] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [lastId, setLastId] = useState<string | null>(null);
+  if (mov && mov.id !== lastId) {
+    setLastId(mov.id); setValor(String(Number(mov.valor))); setData(mov.data); setDesc(mov.descricao || '');
+  }
+  if (!mov && lastId) setLastId(null);
+  const avulso = !mov?.servico_pagamento_id;
+  const min = mov ? `${mov.mes_referencia.slice(0, 7)}-01` : undefined;
+  const max = mov ? format(endOfMonth(parseISO(mov.mes_referencia)), 'yyyy-MM-dd') : undefined;
+
+  const salvar = async () => {
+    if (!mov) return;
+    const patch = { valor: parseFloat(valor) || 0, data, descricao: desc };
+    const erro = validarEdicaoMovimento(mov, patch);
+    if (erro) return toast.error(erro);
+    setBusy(true);
+    try {
+      await updateMovimento(mov, patch);
+      toast.success('Registro atualizado');
+      qc.invalidateQueries({ queryKey: ['fin'] });
+      onClose();
+    } catch (e: any) { toast.error(e?.message || 'Erro'); } finally { setBusy(false); }
+  };
+
+  return (
+    <Dialog open={!!mov} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-w-sm">
+        <DialogHeader><DialogTitle>Editar registro</DialogTitle></DialogHeader>
+        <div className="space-y-3">
+          <div><Label>Valor</Label><CurrencyInput value={valor} onChange={setValor} /></div>
+          <div><Label htmlFor="edit-mov-data">Data</Label><Input id="edit-mov-data" type="date" min={min} max={max} value={data} onChange={(e) => setData(e.target.value)} /></div>
+          {avulso ? (
+            <div><Label htmlFor="edit-mov-desc">Descrição *</Label><Input id="edit-mov-desc" value={desc} onChange={(e) => setDesc(e.target.value)} /></div>
+          ) : (
+            <div><Label>Serviço vinculado</Label><p className="text-sm text-muted-foreground">{mov?.descricao}</p></div>
+          )}
+          <div className="flex gap-2">
+            <Button variant="outline" className="flex-1" onClick={onClose}>Cancelar</Button>
+            <Button className="flex-1" disabled={busy} onClick={salvar}>Salvar</Button>
+          </div>
+        </div>
       </DialogContent>
     </Dialog>
   );
