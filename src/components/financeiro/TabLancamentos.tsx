@@ -21,6 +21,7 @@ import { LancamentoSaidaDialog } from './LancamentoSaidaDialog';
 import { LancamentoEntradaDialog } from './LancamentoEntradaDialog';
 import { DeleteRecurrenceDialog } from './DeleteRecurrenceDialog';
 import { StatusPagamentoBadge } from './StatusBadge';
+import { PagarLancamentoDialog } from './PagarLancamentoDialog';
 import { supabase } from '@/integrations/supabase/client';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -41,6 +42,7 @@ export function TabLancamentos() {
   const [editing, setEditing] = useState<Lancamento | null>(null);
   const [duplicating, setDuplicating] = useState<Lancamento | null>(null);
   const [deletingRec, setDeletingRec] = useState<Lancamento | null>(null);
+  const [paying, setPaying] = useState<Lancamento | null>(null);
 
   const [filtroCat, setFiltroCat] = useState<string>('todas');
   const [filtroStatus, setFiltroStatus] = useState<string>('todos');
@@ -170,6 +172,11 @@ export function TabLancamentos() {
           <div className="text-xs text-muted-foreground">prev. {formatCurrency(Number(l.valor_previsto || 0))}</div>
         )}
       </div>
+      {!l.is_auto && l.tipo === 'saida' && l.status_pagamento !== 'pago' && (
+        <Button size="sm" onClick={() => setPaying(l)} className="h-7 px-2 text-xs bg-green-600 hover:bg-green-700 text-white shrink-0">
+          PAGAR
+        </Button>
+      )}
       {!l.is_auto && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -345,6 +352,7 @@ export function TabLancamentos() {
         edit={editing && editing.tipo === 'entrada' ? editing : null}
         initial={duplicating && duplicating.tipo === 'entrada' ? duplicating : null}
       />
+      <PagarLancamentoDialog lancamento={paying} onOpenChange={v => { if (!v) setPaying(null); }} />
       <DeleteRecurrenceDialog open={!!deletingRec} onOpenChange={v => { if (!v) setDeletingRec(null); }} lancamento={deletingRec} />
     </div>
   );
