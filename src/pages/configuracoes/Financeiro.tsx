@@ -1,3 +1,4 @@
+import { FormasPagamentoCustoSection } from '@/components/financeiro/FormasPagamentoCustoSection';
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
@@ -150,6 +151,8 @@ export default function ConfigFinanceiro() {
             </div>
           </div>
         </section>
+
+        <FormasPagamentoCustoSection />
       </div>
     </div>
   );

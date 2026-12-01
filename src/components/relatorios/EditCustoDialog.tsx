@@ -1,3 +1,5 @@
+import { syncSaquesCusto } from '@/lib/financeiro/custoCaixa';
+import { FormaPagamentoCustoSelect } from '@/components/financeiro/FormaPagamentoCustoSelect';
 import { useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
@@ -31,6 +33,7 @@ export function EditCustoDialog({ custoId, open, onClose, onSaved }: Props) {
   const [fornecedorId, setFornecedorId] = useState('');
   const [valor, setValor] = useState('0');
   const [dataCompra, setDataCompra] = useState('');
+  const [formaPagamento, setFormaPagamento] = useState('Débito');
   const [showDateField, setShowDateField] = useState(false);
 
   // snapshot for historico
@@ -55,6 +58,7 @@ export function EditCustoDialog({ custoId, open, onClose, onSaved }: Props) {
         setFornecedorId(c.fornecedor_id || '');
         setValor(String(c.valor ?? '0'));
         setDataCompra(c.data_compra || '');
+        setFormaPagamento((c as any).forma_pagamento || 'Débito');
         setShowDateField(!!c.data_compra);
 
         const { data: srv } = await supabase.from('servicos').select('status').eq('id', c.servico_id).maybeSingle();
@@ -90,6 +94,7 @@ export function EditCustoDialog({ custoId, open, onClose, onSaved }: Props) {
         fornecedor_id: fornecedorId || null,
         valor: valorNum,
         data_compra: dataCompra || null,
+        forma_pagamento: formaPagamento,
       };
       const { error: updErr } = await supabase.from('servicos_custos').update(payload).eq('id', custoId);
       if (updErr) throw updErr;
@@ -112,6 +117,8 @@ export function EditCustoDialog({ custoId, open, onClose, onSaved }: Props) {
         await supabase.from('servicos').update({ custo_total: custoTotal }).eq('id', servicoId);
       }
 
+      await syncSaquesCusto(servicoId);
+
       // Histórico — registrar campos alterados
       const fields: Array<[string, any, any]> = [
         ['item', original?.item, payload.item],
@@ -119,6 +126,7 @@ export function EditCustoDialog({ custoId, open, onClose, onSaved }: Props) {
         ['fornecedor_id', original?.fornecedor_id, payload.fornecedor_id],
         ['valor', original?.valor, payload.valor],
         ['data_compra', original?.data_compra, payload.data_compra],
+        ['forma_pagamento', original?.forma_pagamento, payload.forma_pagamento],
       ];
       const changes = fields.filter(([, a, b]) => String(a ?? '') !== String(b ?? ''));
       if (changes.length) {
@@ -210,6 +218,10 @@ export function EditCustoDialog({ custoId, open, onClose, onSaved }: Props) {
               </div>
             </div>
 
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-muted-foreground whitespace-nowrap">Forma de Pagamento</span>
+                <FormaPagamentoCustoSelect value={formaPagamento} onChange={setFormaPagamento} className="bg-background border-border h-9" />
+              </div>
             <div className="rounded-md bg-muted/40 p-3 text-xs flex justify-between">
               <span className="text-muted-foreground">Total da linha</span>
               <span className="font-medium text-destructive">{formatCurrency(totalLinha)}</span>

@@ -1,3 +1,4 @@
+import { syncSaquesCusto } from '@/lib/financeiro/custoCaixa';
 import { useState, useEffect, useRef } from 'react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { supabase } from '@/integrations/supabase/client';
@@ -83,6 +84,7 @@ export function ServiceViewDialog({ serviceId, open, onClose, onEdit }: Props) {
     await supabase.from('servicos_pneus').delete().eq('servico_id', serviceId);
     await supabase.from('servicos_itens').delete().eq('servico_id', serviceId);
     await supabase.from('servicos_pagamentos').delete().eq('servico_id', serviceId);
+    await syncSaquesCusto(serviceId, { apagarApenas: true });
     await supabase.from('servicos_custos').delete().eq('servico_id', serviceId);
     await supabase.from('servicos_historico').delete().eq('servico_id', serviceId);
     await supabase.from('servicos').delete().eq('id', serviceId);

@@ -256,6 +256,7 @@ export type Database = {
           descricao: string
           id: string
           mes_referencia: string
+          origem: string
           servico_id: string | null
           servico_pagamento_id: string | null
           tipo: string
@@ -268,6 +269,7 @@ export type Database = {
           descricao?: string
           id?: string
           mes_referencia: string
+          origem?: string
           servico_id?: string | null
           servico_pagamento_id?: string | null
           tipo: string
@@ -279,6 +281,7 @@ export type Database = {
           descricao?: string
           id?: string
           mes_referencia?: string
+          origem?: string
           servico_id?: string | null
           servico_pagamento_id?: string | null
           tipo?: string
@@ -661,6 +664,7 @@ export type Database = {
       servicos_custos: {
         Row: {
           data_compra: string | null
+          forma_pagamento: string
           fornecedor_id: string | null
           id: string
           item: string
@@ -671,6 +675,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           data_compra?: string | null
+          forma_pagamento?: string
           fornecedor_id?: string | null
           id?: string
           item: string
@@ -680,6 +685,7 @@ export type Database = {
         }
         Update: {
           data_compra?: string | null
+          forma_pagamento?: string
           fornecedor_id?: string | null
           id?: string
           item?: string

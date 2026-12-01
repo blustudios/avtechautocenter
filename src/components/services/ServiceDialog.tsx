@@ -1,3 +1,5 @@
+import { FormaPagamentoCustoSelect } from '@/components/financeiro/FormaPagamentoCustoSelect';
+import { syncSaquesCusto } from '@/lib/financeiro/custoCaixa';
 import { useState, useEffect, useMemo } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -79,7 +81,7 @@ export function ServiceDialog({ open, serviceId, defaultClienteCpf, initialStatu
     tipo: string; maquininha_id: string; bandeira_id: string; parcelas: string; valor: string; data_pagamento: string; pago: boolean;
   }[]>([]);
   const [custos, setCustos] = useState<{
-    item: string; quantidade: string; fornecedor_id: string; valor: string; data_compra: string;
+    item: string; quantidade: string; fornecedor_id: string; valor: string; data_compra: string; forma_pagamento: string;
   }[]>([]);
   const [showDateField, setShowDateField] = useState<Record<number, boolean>>({});
 
@@ -147,7 +149,7 @@ export function ServiceDialog({ open, serviceId, defaultClienteCpf, initialStatu
           if (ct?.length) setCustos(ct.map((c: any) => ({
             item: c.item, quantidade: String(c.quantidade),
             fornecedor_id: c.fornecedor_id || '', valor: String(c.valor),
-            data_compra: c.data_compra || '',
+            data_compra: c.data_compra || '', forma_pagamento: c.forma_pagamento || 'Débito',
           })));
           const { data: pn } = await supabase.from('servicos_pneus').select('*, estoque_pneus(marca, medida_01, medida_02, aro)').eq('servico_id', serviceId);
           if (pn?.length) {
@@ -380,7 +382,7 @@ export function ServiceDialog({ open, serviceId, defaultClienteCpf, initialStatu
         insertOps.push(supabase.from('servicos_custos').insert(validCustos.map(c => ({
           servico_id: id, item: c.item, quantidade: parseFloat(c.quantidade) || 1,
           fornecedor_id: c.fornecedor_id || null, valor: parseFloat(c.valor) || 0,
-          data_compra: c.data_compra || null,
+          data_compra: c.data_compra || null, forma_pagamento: c.forma_pagamento || 'Débito',
         }))).select());
       }
       if (pneusServico.length) {
@@ -403,6 +405,7 @@ export function ServiceDialog({ open, serviceId, defaultClienteCpf, initialStatu
         })).select());
       }
       await Promise.all(insertOps);
+      await syncSaquesCusto(id);
 
       // Batch stock deduction for pneus
       if (shouldDeduct) {
@@ -481,9 +484,10 @@ export function ServiceDialog({ open, serviceId, defaultClienteCpf, initialStatu
         await supabase.from('servicos_custos').insert(validCustos.map(c => ({
           servico_id: id, item: c.item, quantidade: parseFloat(c.quantidade) || 1,
           fornecedor_id: c.fornecedor_id || null, valor: parseFloat(c.valor) || 0,
-          data_compra: c.data_compra || null,
+          data_compra: c.data_compra || null, forma_pagamento: c.forma_pagamento || 'Débito',
         })));
       }
+      await syncSaquesCusto(id);
       toast.success('Serviço iniciado!');
       onClose();
     } catch {
@@ -708,7 +712,7 @@ export function ServiceDialog({ open, serviceId, defaultClienteCpf, initialStatu
           <div className="border border-border rounded-lg p-4 space-y-3">
             <SectionTitle icon={ClipboardList} title="Custos" />
             {custos.length === 0 ? (
-              <Button variant="ghost" size="sm" onClick={() => setCustos([{ item: '', quantidade: '1', fornecedor_id: '', valor: '', data_compra: '' }])}>
+              <Button variant="ghost" size="sm" onClick={() => setCustos([{ item: '', quantidade: '1', fornecedor_id: '', valor: '', data_compra: '', forma_pagamento: 'Débito' }])}>
                 <Plus className="w-4 h-4 mr-1" /> Adicionar Custo
               </Button>
             ) : (
@@ -741,12 +745,16 @@ export function ServiceDialog({ open, serviceId, defaultClienteCpf, initialStatu
                         )
                       )}
                     </div>
+                    <div className="flex items-center gap-2">
+                      <Label className="text-xs text-muted-foreground whitespace-nowrap">Forma de Pagamento</Label>
+                      <FormaPagamentoCustoSelect value={c.forma_pagamento} onChange={v => { const n = [...custos]; n[i] = { ...n[i], forma_pagamento: v }; setCustos(n); }} className="bg-background border-border h-9" />
+                    </div>
                     <Button variant="ghost" size="sm" onClick={() => setCustos(custos.filter((_, j) => j !== i))}>
                       <X className="w-4 h-4 mr-1" /> Remover
                     </Button>
                   </div>
                 ))}
-                <Button variant="ghost" size="sm" onClick={() => setCustos([...custos, { item: '', quantidade: '1', fornecedor_id: '', valor: '', data_compra: '' }])}>
+                <Button variant="ghost" size="sm" onClick={() => setCustos([...custos, { item: '', quantidade: '1', fornecedor_id: '', valor: '', data_compra: '', forma_pagamento: 'Débito' }])}>
                   <Plus className="w-4 h-4 mr-1" /> Adicionar Custo
                 </Button>
                 <p className="text-sm text-muted-foreground">Total de Custos: {formatCurrency(custoTotal)}</p>

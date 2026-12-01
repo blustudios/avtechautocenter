@@ -12,6 +12,7 @@ export interface Movimento {
   descricao: string;
   servico_pagamento_id: string | null;
   servico_id: string | null;
+  origem?: 'manual' | 'servico_pagamento' | 'custo';
   created_at: string;
 }
 

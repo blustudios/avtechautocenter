@@ -68,7 +68,7 @@ export function DepositarDialog({ open, onOpenChange, mesRef }: BaseProps) {
       await addMovimento({
         mes_referencia: mesRef, data: today(), tipo: 'deposito', valor: Number(p.valor),
         descricao: `Serviço ${p.servico_id}${s?.clientes?.nome ? ' - ' + s.clientes.nome : ''}`,
-        servico_pagamento_id: p.id, servico_id: p.servico_id,
+        servico_pagamento_id: p.id, servico_id: p.servico_id, origem: 'servico_pagamento',
       });
       toast.success('Depósito registrado'); done();
     } catch (e: any) { toast.error(e?.message || 'Erro'); } finally { setBusy(false); }
@@ -188,16 +188,17 @@ export function HistoricoCaixaDialog({ open, onOpenChange, mesRef, saldoAnterior
             <div key={m.id} className="flex items-center justify-between gap-2 py-2">
               <div className="min-w-0 text-sm">
                 <div className="text-foreground truncate">{m.descricao}</div>
+                {m.origem === 'custo' && <span className="inline-block text-[10px] uppercase tracking-wide bg-primary/15 text-primary rounded px-1.5 py-0.5 mt-0.5">Custo de serviço</span>}
                 <div className="text-xs text-muted-foreground">{formatDateBR(m.data)} · {m.tipo === 'deposito' ? 'Depósito' : 'Saque'} · Saldo {formatCurrency(saldo)}</div>
               </div>
               <div className="flex items-center gap-1 shrink-0">
                 <span className={`text-sm font-semibold ${m.tipo === 'deposito' ? 'text-green-400' : 'text-red-400'}`}>
                   {m.tipo === 'deposito' ? '+' : '−'} {formatCurrency(Number(m.valor))}
                 </span>
-                <Button variant="ghost" size="icon" aria-label="Editar" onClick={() => setToEdit(m)}>
+                <Button variant="ghost" size="icon" aria-label="Editar" onClick={() => m.origem === 'custo' ? toast.info(`Para alterar, edite o custo no Serviço ${m.servico_id}.`) : setToEdit(m)}>
                   <Pencil className="w-4 h-4 text-primary" />
                 </Button>
-                <Button variant="ghost" size="icon" aria-label="Apagar" onClick={() => setToDelete(m)}>
+                <Button variant="ghost" size="icon" aria-label="Apagar" onClick={() => m.origem === 'custo' ? toast.info(`Para remover, mude a forma de pagamento ou exclua o custo no Serviço ${m.servico_id}.`) : setToDelete(m)}>
                   <Trash2 className="w-4 h-4 text-destructive" />
                 </Button>
               </div>

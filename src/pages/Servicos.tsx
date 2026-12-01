@@ -1,3 +1,4 @@
+import { syncSaquesCusto } from '@/lib/financeiro/custoCaixa';
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
@@ -582,6 +583,7 @@ export default function Servicos() {
                 await supabase.from('servicos_pneus').delete().eq('servico_id', sid);
                 await supabase.from('servicos_itens').delete().eq('servico_id', sid);
                 await supabase.from('servicos_pagamentos').delete().eq('servico_id', sid);
+                await syncSaquesCusto(sid, { apagarApenas: true });
                 await supabase.from('servicos_custos').delete().eq('servico_id', sid);
                 await supabase.from('servicos_historico').delete().eq('servico_id', sid);
                 await supabase.from('servicos').delete().eq('id', sid);

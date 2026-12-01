@@ -28,7 +28,7 @@ const items = [
   },
   {
     title: 'Financeiro',
-    description: 'Gerencie categorias de saída e origens de pagamento usadas no Controle Financeiro.',
+    description: 'Gerencie categorias de saída, origens de pagamento e formas de pagamento de custos.',
     icon: DollarSign,
     path: '/configuracoes/financeiro',
   },

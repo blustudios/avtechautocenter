@@ -32,6 +32,7 @@ interface CustoRow {
   valor: number;
   fornecedor_id: string | null;
   servico_id: string;
+  forma_pagamento?: string | null;
   fornecedor?: { nome: string } | null;
   servico?: {
     id: string;
@@ -116,7 +117,7 @@ export default function RelatorioCustos() {
     setLoading(true);
     let q = supabase
       .from('servicos_custos')
-      .select(`id, data_compra, item, quantidade, valor, fornecedor_id, servico_id,
+      .select(`id, data_compra, item, quantidade, valor, fornecedor_id, servico_id, forma_pagamento,
                fornecedor:fornecedores(nome),
                servico:servicos!inner(id, status, data_entrada, cliente_cpf, carro_placa, carro_marca, carro_modelo,
                                      carro_placa_livre, carro_marca_livre, carro_modelo_livre,
@@ -205,7 +206,7 @@ export default function RelatorioCustos() {
       const LIMIT = 5000;
       let q = supabase
         .from('servicos_custos')
-        .select(`id, data_compra, item, quantidade, valor, servico_id,
+        .select(`id, data_compra, item, quantidade, valor, servico_id, forma_pagamento,
                  fornecedor:fornecedores(nome),
                  servico:servicos!inner(id, status, data_entrada, carro_placa, carro_marca, carro_modelo,
                                        carro_placa_livre, carro_marca_livre, carro_modelo_livre,
@@ -224,7 +225,7 @@ export default function RelatorioCustos() {
         const s = v == null ? '' : String(v);
         return /[",;\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
       };
-      const header = ['Data Compra', 'Item', 'Qtd', 'Valor Unit.', 'Valor Total', 'Fornecedor', 'ID Serviço', 'Status', 'Cliente', 'Veículo'];
+      const header = ['Data Compra', 'Item', 'Qtd', 'Valor Unit.', 'Valor Total', 'Fornecedor', 'Forma de Pagamento', 'ID Serviço', 'Status', 'Cliente', 'Veículo'];
       const lines = [header.join(';')];
       for (const r of data as any[]) {
         const qt = Number(r.quantidade) || 0;
@@ -237,6 +238,7 @@ export default function RelatorioCustos() {
           unit.toFixed(2).replace('.', ','),
           v.toFixed(2).replace('.', ','),
           r.fornecedor?.nome || '',
+          r.forma_pagamento || '',
           r.servico_id,
           r.servico?.status || '',
           r.servico?.cliente?.nome || '',
@@ -408,6 +410,7 @@ export default function RelatorioCustos() {
                       <th className="text-right p-3">Unit.</th>
                       <th className="text-right p-3">Total</th>
                       <th className="text-left p-3">Fornecedor</th>
+                      <th className="text-left p-3">Forma Pgto.</th>
                       <th className="text-left p-3">Serviço</th>
                       <th className="text-left p-3">Cliente / Veículo</th>
                       <th className="text-right p-3 w-12"></th>
@@ -426,6 +429,7 @@ export default function RelatorioCustos() {
                           <td className="p-3 text-right text-muted-foreground">{formatCurrency(unit)}</td>
                           <td className="p-3 text-right font-semibold text-destructive">{formatCurrency(v)}</td>
                           <td className="p-3">{r.fornecedor?.nome || <span className="text-muted-foreground">—</span>}</td>
+                          <td className="p-3 whitespace-nowrap">{r.forma_pagamento || '—'}</td>
                           <td className="p-3">
                             <button onClick={() => setViewService(r.servico_id)} className="text-primary hover:underline font-mono text-xs">
                               {r.servico_id}
@@ -469,6 +473,7 @@ export default function RelatorioCustos() {
                     </div>
                     <div className="mt-2 text-xs space-y-0.5">
                       <p><span className="text-muted-foreground">Fornecedor:</span> {r.fornecedor?.nome || '—'}</p>
+                      <p><span className="text-muted-foreground">Forma de Pagamento:</span> {r.forma_pagamento || '—'}</p>
                       <p><span className="text-muted-foreground">Cliente:</span> {r.servico?.cliente?.nome || '—'}</p>
                       <p><span className="text-muted-foreground">Veículo:</span> {veiculoLabel(r.servico)}</p>
                     </div>
