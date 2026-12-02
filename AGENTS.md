@@ -18,3 +18,4 @@
 - The scheduled inter-extrato call authenticates with x-cron-token checked against the Vault secret inter_cron_token via verificar_cron_token (service role only). Why: no service key in SQL or the repo.
 - Statement parsing and import (parsers, decodificarCsv, importarTextoExtrato) live in supabase/functions/_shared/conciliacao/; browser upload and the extrato-email webhook both call them. Why: one import path, same dedupe and Inter cut-over.
 - The extrato-email webhook (Postmark Inbound) authenticates with Basic Auth from secrets, is idempotent on integracao_execucoes(integracao, message_id), and answers 200 to Postmark except on auth failure (401). Why: no duplicate imports and no endless Postmark retries.
+- Open instalments (rule i, parcela_em_aberto) are only suggested in pendencia_info; payment + link happen only via the staff RPC marcar_parcela_paga, which refuses closed days. Why: never mark a bill paid without the user confirming.

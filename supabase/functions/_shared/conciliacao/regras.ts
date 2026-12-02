@@ -8,6 +8,10 @@ export interface LinhaC {
 }
 export interface PagamentoC { id: string; tipo: string; valor: number; taxa_aplicada: number; data_pagamento: string | null; }
 export interface LancamentoC { id: string; data: string; valor_realizado: number; fornecedor_id: string | null; }
+export interface AbertoC {
+  id: string; data: string; descricao: string; valor_previsto: number; fornecedor_id: string | null;
+  fornecedor_nome?: string | null; parcela_atual?: number | null; parcela_total?: number | null;
+}
 export interface CustoC { id: string; valor: number; data_compra: string | null; fornecedor_id: string | null; }
 export interface VinculoC { grupo: string; extrato_linha_id: string; ref_tipo: RefTipo; ref_id: string; valor: number; regra: string; }
 export interface LinhaResultado {
@@ -19,6 +23,8 @@ export interface EntradaConciliacao {
   pagamentos: PagamentoC[];
   lancamentos: LancamentoC[];
   custos: CustoC[];
+  /** Open expense entries (a_pagar/agendado, no realized value) for rule i. */
+  abertos?: AbertoC[];
   apelidos: ApelidoExtrato[];
   feriados: Set<string>;
   /** "ref_tipo:ref_id" already linked elsewhere (manual links, other periods). */
@@ -142,6 +148,17 @@ export function conciliar(e: EntradaConciliacao): { vinculos: VinculoC[]; linhas
     if (x) vincular(ls, [{ tipo: 'lancamento', id: x.id, valor: x.valor_realizado }], 'agrupamento');
   }
 
+  // i. Remaining Inter outflows ↔ open instalments/bills: suggestion only, never linked or paid automatically.
+  const principais = new Set<string>();
+  for (const l of saidas()) {
+    const cands = sugerirParcelas(l, e.abertos ?? [], res.get(l.id)!.fornecedor_id, id => principais.has(id) || usado('lancamento', id));
+    if (!cands.length) continue;
+    principais.add(cands[0].id);
+    Object.assign(res.get(l.id)!, { regra_quase: 'parcela_em_aberto', pendencia_info: { candidatos: cands.slice(0, 5).map(c => ({
+      lancamento_id: c.id, descricao: c.descricao, data: c.data, valor_previsto: c.valor_previsto,
+      parcela: c.parcela_atual && c.parcela_total ? `${c.parcela_atual}/${c.parcela_total}` : null, fornecedor: c.fornecedor_nome ?? null })) } });
+  }
+
   // Near misses for the remaining outflows: same supplier entry in the window with a different value.
   for (const l of saidas()) {
     const forn = res.get(l.id)!.fornecedor_id;
@@ -151,6 +168,26 @@ export function conciliar(e: EntradaConciliacao): { vinculos: VinculoC[]; linhas
   }
 
   return { vinculos, linhas: [...res.values()] };
+}
+
+export const TOLERANCIA_PARCELA = 0.05;
+/** Rule i candidates: |previsto − |valor|| ≤ 0,05, entry date in [linha−10, linha+5]; alias supplier first, then date, then value distance. */
+export function sugerirParcelas(l: LinhaC, abertos: AbertoC[], forn: string | null, excluir: (id: string) => boolean = () => false): AbertoC[] {
+  const v = Math.abs(l.valor);
+  return abertos.filter(x => { const d = diffDias(x.data, l.data);
+    return !excluir(x.id) && Math.abs(x.valor_previsto - v) <= TOLERANCIA_PARCELA + 1e-9 && d >= -10 && d <= 5; })
+    .sort((a, b) => (Number(b.fornecedor_id === forn && !!forn) - Number(a.fornecedor_id === forn && !!forn))
+      || Math.abs(diffDias(a.data, l.data)) - Math.abs(diffDias(b.data, l.data))
+      || Math.abs(a.valor_previsto - v) - Math.abs(b.valor_previsto - v));
+}
+
+/** Mirror of the origin inference in marcar_parcela_paga. */
+export function origemPorMovimento(movimento: string): string | null {
+  const m = normalizarTexto(movimento);
+  if (m.startsWith('pagamento de titulo')) return 'Boleto Agendado Inter PJ';
+  if (m.startsWith('pix enviado')) return 'PIX Inter PJ';
+  if (m.startsWith('compra no debito') || m.startsWith('compra credito debitado')) return 'Débito Inter PJ';
+  return null;
 }
 
 /** Indices of k (min..max) values summing exactly to alvo (all in cents). */

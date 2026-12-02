@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { X, RefreshCw, Lock, Unlock, Link2, EyeOff, PlusCircle, Tag } from 'lucide-react';
+import { X, RefreshCw, Lock, Unlock, Link2, EyeOff, PlusCircle, Tag, CheckCircle2 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -15,16 +15,17 @@ import { usePendenciasDia, type Pendencia, type ResumoDia } from '@/hooks/useFec
 import { useFornecedores } from '@/hooks/useFornecedores';
 import { LancamentoSaidaDialog } from '@/components/financeiro/LancamentoSaidaDialog';
 import { VincularDialog, IgnorarDialog, SalvarApelidoDialog } from './PendenciaDialogs';
+import { ParcelaPagaDialog, ParcelasLoteDialog, candidatosDe } from './ParcelaPagaDialog';
 import { STATUS_DIA } from './statusDia';
 
 const br = (d: string) => d.split('-').reverse().join('/');
 const TIPO: Record<string, string> = {
   entrada_sem_vinculo: 'Entrada no extrato sem vínculo', saida_sem_vinculo: 'Saída no extrato sem vínculo',
-  pagamento_sem_extrato: 'Pagamento sem linha no extrato', lancamento_sem_extrato: 'Lançamento sem linha no extrato',
+  pagamento_sem_extrato: 'Pagamento sem linha no extrato', lancamento_sem_extrato: 'Lançamento sem linha no extrato', parcela_em_aberto: 'Saída com parcela/conta em aberto sugerida',
 };
 const QUASE: Record<string, string> = {
   cartoes: 'Cartões: soma não bateu', pix_maquininha_data_diferente: 'Pix maquininha com data diferente',
-  pix_inter_data_diferente: 'Pix CNPJ com data diferente', lancamento_valor_diferente: 'Lançamento do fornecedor com valor diferente',
+  pix_inter_data_diferente: 'Pix CNPJ com data diferente', lancamento_valor_diferente: 'Lançamento do fornecedor com valor diferente', parcela_em_aberto: 'Parcela em aberto encontrada',
 };
 
 function Linha({ k, v, destaque }: { k: string; v: string; destaque?: 'ok' | 'erro' }) {
@@ -40,6 +41,8 @@ export function DiaDetalhe({ dia, resumo, onClose }: { dia: string; resumo?: Res
   const [ign, setIgn] = useState<Pendencia | null>(null);
   const [apel, setApel] = useState<Pendencia | null>(null);
   const [lancar, setLancar] = useState<Pendencia | null>(null);
+  const [parcela, setParcela] = useState<Pendencia | null>(null);
+  const [lote, setLote] = useState(false);
   const [reabrir, setReabrir] = useState(false);
   const [motivo, setMotivo] = useState('');
   const [busy, setBusy] = useState(false);
@@ -73,6 +76,7 @@ export function DiaDetalhe({ dia, resumo, onClose }: { dia: string; resumo?: Res
     recorrencia_id: null, is_auto: false, mes_referencia: lancar.data.slice(0, 7) + '-01', fornecedor_id: fornLancar?.id ?? null,
   } as any : null;
 
+  const sugeridas = pendencias.filter(p => candidatosDe(p).length === 1);
   const cartaoDif = n(resumo?.cartoes_recebido) - n(resumo?.cartoes_esperado);
   return <section className="rounded-lg border border-border bg-card p-4 space-y-4" aria-label={`Dia ${br(dia)}`}>
     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -108,7 +112,10 @@ export function DiaDetalhe({ dia, resumo, onClose }: { dia: string; resumo?: Res
     </div>
 
     <div>
-      <h3 className="font-semibold mb-2">Pendências {pendencias.length > 0 && `(${pendencias.length})`} {n(resumo?.ignoradas_qtd) > 0 && <span className="text-xs text-muted-foreground font-normal">· {resumo!.ignoradas_qtd} ignorada(s)</span>}</h3>
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+        <h3 className="font-semibold">Pendências {pendencias.length > 0 && `(${pendencias.length})`} {n(resumo?.ignoradas_qtd) > 0 && <span className="text-xs text-muted-foreground font-normal">· {resumo!.ignoradas_qtd} ignorada(s)</span>}</h3>
+        {!fechado && sugeridas.length > 0 && <Button size="sm" onClick={() => setLote(true)}><CheckCircle2 className="h-4 w-4 mr-1" />Confirmar parcelas sugeridas ({sugeridas.length})</Button>}
+      </div>
       {error ? <p className="text-sm text-red-400">Não foi possível carregar as pendências.</p> : isLoading ? <Skeleton className="h-24" /> :
         !pendencias.length ? <p className="text-sm text-muted-foreground">{status === 'sem_extrato' ? 'Nenhum extrato importado para este dia.' : 'Nenhuma pendência. O dia pode ser fechado.'}</p> :
           <ul className="space-y-2">
@@ -122,11 +129,13 @@ export function DiaDetalhe({ dia, resumo, onClose }: { dia: string; resumo?: Res
                     <p className="text-sm break-words">{p.descricao}</p>
                     {p.fornecedor_sugerido && <p className="text-xs text-primary">Sugerido: {p.fornecedor_sugerido}</p>}
                     {p.regra_quase && <p className="text-xs text-yellow-300">{QUASE[p.regra_quase] ?? p.regra_quase}
-                      {p.regra_quase === 'cartoes' && info && ` — esperado ${formatCurrency(info.esperado)}, recebido ${formatCurrency(info.recebido)}, diferença ${formatCurrency(info.diferenca)} (${info.pagamentos?.length ?? 0} pagamento(s))`}</p>}
+                      {p.regra_quase === 'cartoes' && info && ` — esperado ${formatCurrency(info.esperado)}, recebido ${formatCurrency(info.recebido)}, diferença ${formatCurrency(info.diferenca)} (${info.pagamentos?.length ?? 0} pagamento(s))`}
+                      {p.regra_quase === 'parcela_em_aberto' && ` — ${candidatosDe(p).length} candidato(s): ${candidatosDe(p)[0]?.descricao ?? ''}`}</p>}
                   </div>
                   <span className={`font-semibold shrink-0 ${Number(p.valor) < 0 ? 'text-red-400' : 'text-green-400'}`}>{formatCurrency(Number(p.valor))}</span>
                 </div>
                 {!fechado && <div className="mt-2 flex flex-wrap gap-2">
+                  {extrato && candidatosDe(p).length > 0 && <Button size="sm" onClick={() => setParcela(p)}><CheckCircle2 className="h-4 w-4 mr-1" />Marcar parcela como paga</Button>}
                   {extrato && p.origem === 'inter' && Number(p.valor) < 0 && <Button size="sm" variant="outline" onClick={() => setLancar(p)}><PlusCircle className="h-4 w-4 mr-1" />Lançar</Button>}
                   <Button size="sm" variant="outline" onClick={() => setVinc(p)}><Link2 className="h-4 w-4 mr-1" />Vincular</Button>
                   <Button size="sm" variant="outline" onClick={() => setIgn(p)}><EyeOff className="h-4 w-4 mr-1" />Ignorar</Button>
@@ -138,6 +147,8 @@ export function DiaDetalhe({ dia, resumo, onClose }: { dia: string; resumo?: Res
     </div>
 
     <VincularDialog p={vinc} onClose={() => setVinc(null)} />
+    <ParcelaPagaDialog p={parcela} onClose={() => setParcela(null)} onDone={invalidar} />
+    <ParcelasLoteDialog itens={sugeridas} open={lote} onClose={() => setLote(false)} onDone={invalidar} />
     <IgnorarDialog p={ign} onClose={() => setIgn(null)} />
     <SalvarApelidoDialog p={apel} texto={apel ? apel.descricao.replace(/^(Compra no débito|Pagamento de Título|Pix enviado|Pix recebido|Pagamento efetuado|Compra - crédito debitado)\s+/i, '') : ''} onClose={() => setApel(null)} />
     <LancamentoSaidaDialog open={!!lancar} onOpenChange={o => { if (!o) setLancar(null); }} initial={initialLancar}

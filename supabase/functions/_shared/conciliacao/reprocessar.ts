@@ -59,12 +59,16 @@ export async function reprocessarCom(db: Db, inicio: string, fim: string): Promi
     buscarApelidos(db),
     todas<R>((a, b) => db.from('feriados').select('data').order('data').range(a, b)),
   ]);
+  const abertos = await todas<R>((a, b) => db.from('financeiro_lancamentos').select('id, data, descricao, valor_previsto, valor_realizado, fornecedor_id, parcela_atual, parcela_total, fornecedores(nome)')
+    .eq('tipo', 'saida').in('status_pagamento', ['a_pagar', 'agendado']).gte('data', addDias(inicio, -10)).lte('data', addDias(fim, 5)).order('id').range(a, b));
   const fechadasDb = await todas<{ data: string }>((a, b) => db.from('fechamentos_dia').select('data').eq('status', 'fechado').gte('data', ini).lte('data', end).order('data').range(a, b));
   const { linhas, usados } = prepararReprocesso(linhasDb, vinculos, inicio, fim, new Set(fechadasDb.map(f => f.data)));
   const r = conciliar({
     linhas, apelidos, usados, feriados: new Set(feriados.map((f: R) => f.data)),
     pagamentos: pagamentos.map((p: R) => ({ ...p, valor: Number(p.valor), taxa_aplicada: Number(p.taxa_aplicada) })),
     lancamentos: lancamentos.filter((l: R) => l.financeiro_origens?.nome !== 'Dinheiro').map((l: R) => ({ id: l.id, data: l.data, valor_realizado: Number(l.valor_realizado), fornecedor_id: l.fornecedor_id })),
+    abertos: abertos.filter((l: R) => !Number(l.valor_realizado)).map((l: R) => ({ id: l.id, data: l.data, descricao: l.descricao, valor_previsto: Number(l.valor_previsto),
+      fornecedor_id: l.fornecedor_id, fornecedor_nome: l.fornecedores?.nome ?? null, parcela_atual: l.parcela_atual, parcela_total: l.parcela_total })),
     custos: custos.map((c: R) => ({ id: c.id, valor: valorCusto(c), data_compra: c.data_compra, fornecedor_id: c.fornecedor_id })),
   });
   const { error } = await db.rpc('aplicar_conciliacao', { p_data_inicio: inicio, p_data_fim: fim, p_linhas: r.linhas, p_vinculos: r.vinculos });

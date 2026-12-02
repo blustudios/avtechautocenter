@@ -1423,6 +1423,10 @@ export type Database = {
         }[]
       }
       is_staff: { Args: { _user_id: string }; Returns: boolean }
+      marcar_parcela_paga: {
+        Args: { p_lancamento_id: string; p_linha_id: string }
+        Returns: undefined
+      }
       normalizar_texto: { Args: { "": string }; Returns: string }
       proximo_dia_util: { Args: { p_data: string }; Returns: string }
       relatorio_custos_resumo: {
