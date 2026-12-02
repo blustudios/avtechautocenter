@@ -9,6 +9,7 @@ import { diasSemFechamento } from '@/lib/conciliacao/fechamento';
 import { useResumoDias } from '@/hooks/useFechamento';
 import { UploadExtratos } from '@/components/fechamento/UploadExtratos';
 import { ContagemCaixaCard } from '@/components/fechamento/ContagemCaixaCard';
+import { InterApiCard, useInterApiInfo } from '@/components/fechamento/InterApiCard';
 import { DiaDetalhe } from '@/components/fechamento/DiaDetalhe';
 import { STATUS_DIA } from '@/components/fechamento/statusDia';
 
@@ -25,6 +26,8 @@ export default function Fechamento() {
   const fechados = dias.filter(d => d.status === 'fechado').map(d => d.data);
   const primeiro = dias.map(d => d.data).sort()[0];
   const atraso = diasSemFechamento(fechados, hoje, primeiro);
+  const { data: inter } = useInterApiInfo();
+  const interApiOk = (d: string) => !!inter?.virada && d >= inter.virada && !!inter.ultimaOk && d <= new Date(inter.ultimaOk).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
 
   const set = (k: string, v: string | null) => setParams(p => { const n = new URLSearchParams(p); if (v) n.set(k, v); else n.delete(k); return n; });
   const mudarMes = (delta: number) => {
@@ -46,6 +49,7 @@ export default function Fechamento() {
       <UploadExtratos />
       <ContagemCaixaCard hoje={porDia.get(hoje)} />
     </div>
+    <InterApiCard />
 
     <div className="rounded-lg border border-border bg-card p-4">
       <div className="mb-3 flex items-center justify-between">
@@ -65,6 +69,7 @@ export default function Fechamento() {
               <span className="text-sm font-semibold">{Number(d.slice(8))}</span>
               {r && r.pendencias_qtd > 0 && <span className="text-[10px]">{r.pendencias_qtd} pend.</span>}
               {r?.status === 'fechado' && <span className="text-[10px]">fechado</span>}
+              {(!r || r.status === 'sem_extrato') && interApiOk(d) && <span className="text-[10px]">Inter via API</span>}
             </button>;
           })}
         </div>}

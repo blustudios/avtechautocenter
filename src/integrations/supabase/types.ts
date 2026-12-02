@@ -153,6 +153,25 @@ export type Database = {
           },
         ]
       }
+      config_integracoes: {
+        Row: {
+          chave: string
+          updated_at: string
+          valor: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          chave: string
+          updated_at?: string
+          valor: NonNullable<Json>
+        }
+        Update: {
+          chave?: string
+          updated_at?: string
+          valor?: NonNullable<Json>
+        }
+        Relationships: []
+      }
       configuracoes_app: {
         Row: {
           chave: string
@@ -285,6 +304,7 @@ export type Database = {
           ordem: number
           origem: string
           pendencia_info: Json | null
+          raw: Json | null
           regra_aplicada: string | null
           regra_quase: string | null
           saldo: number | null
@@ -308,6 +328,7 @@ export type Database = {
           ordem?: number
           origem: string
           pendencia_info?: Json | null
+          raw?: Json | null
           regra_aplicada?: string | null
           regra_quase?: string | null
           saldo?: number | null
@@ -330,6 +351,7 @@ export type Database = {
           ordem?: number
           origem?: string
           pendencia_info?: Json | null
+          raw?: Json | null
           regra_aplicada?: string | null
           regra_quase?: string | null
           saldo?: number | null
@@ -819,6 +841,52 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      integracao_execucoes: {
+        Row: {
+          acao: string
+          created_at: string
+          fim: string | null
+          id: string
+          inicio: string
+          integracao: string
+          linhas_existentes: number
+          linhas_novas: number
+          mensagem_erro: string | null
+          periodo_fim: string | null
+          periodo_inicio: string | null
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          acao: string
+          created_at?: string
+          fim?: string | null
+          id?: string
+          inicio?: string
+          integracao: string
+          linhas_existentes?: number
+          linhas_novas?: number
+          mensagem_erro?: string | null
+          periodo_fim?: string | null
+          periodo_inicio?: string | null
+          status?: string
+        }
+        Update: {
+          acao?: string
+          created_at?: string
+          fim?: string | null
+          id?: string
+          inicio?: string
+          integracao?: string
+          linhas_existentes?: number
+          linhas_novas?: number
+          mensagem_erro?: string | null
+          periodo_fim?: string | null
+          periodo_inicio?: string | null
+          status?: string
+        }
+        Relationships: []
       }
       maquininhas: {
         Row: {
@@ -1390,6 +1458,7 @@ export type Database = {
         Args: { p_apelidos: string[]; p_dados: Json; p_id: string }
         Returns: string
       }
+      verificar_cron_token: { Args: { p_token: string }; Returns: boolean }
     }
     Enums: {
       app_role: "admin" | "staff"

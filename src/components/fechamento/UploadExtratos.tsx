@@ -48,7 +48,7 @@ export function UploadExtratos() {
     </button>
     <input ref={input} type="file" accept=".csv,text/csv" multiple hidden aria-label="Arquivos de extrato" onChange={e => enviar(Array.from(e.target.files || []))} />
     {resultados.length > 0 && <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
-      {resultados.map(r => <li key={r.nome}>{r.nome}: <span className="text-foreground">{r.novas} novas</span>, {r.existentes} já existiam{fmtSit(r.situacoesIgnoradas, 'ignoradas')}{fmtSit(r.situacoesDesconhecidas, 'com situação desconhecida (importadas)')}</li>)}
+      {resultados.map(r => <li key={r.nome}>{r.nome}: <span className="text-foreground">{r.novas} novas</span>, {r.existentes} já existiam{fmtSit(r.situacoesIgnoradas, 'ignoradas')}{fmtSit(r.situacoesDesconhecidas, 'com situação desconhecida (importadas)')}{r.ignoradasApi > 0 && `, ${r.ignoradasApi} linhas ignoradas: período coberto pela API`}</li>)}
     </ul>}
   </div>;
 }
