@@ -20,6 +20,15 @@ export { prepararReprocesso, reverterSemVinculo, valorCusto, type VinculoExisten
 /** Recomputes automatic matches for lines dated in [inicio, fim]; manual links and ignored lines are kept. */
 export const reprocessar = (inicio: string, fim: string) => reprocessarCom(supabase, inicio, fim);
 
+/** Several manual links of one line in a single group (one insert = all or nothing). */
+export async function vincularManualVarios(linhaId: string, refs: { ref_tipo: string; ref_id: string; valor: number }[], regra = 'manual') {
+  const grupo = crypto.randomUUID();
+  const { error } = await supabase.from('conciliacao_vinculos').insert(refs.map(r => ({ grupo, extrato_linha_id: linhaId, ref_tipo: r.ref_tipo, ref_id: r.ref_id, valor: r.valor, regra, criado_por: 'manual' })));
+  if (error) throw new Error(error.code === '23505' ? 'Um dos registros já está vinculado a outra linha' : error.message);
+  const { error: e2 } = await supabase.from('extrato_linhas').update({ status: 'conciliado', regra_aplicada: regra, regra_quase: null, pendencia_info: null }).eq('id', linhaId);
+  if (e2) throw e2;
+}
+
 export async function vincularManual(linhaId: string | null, refTipo: string, refId: string, valor: number, regra = 'manual', motivo?: string) {
   const { error } = await supabase.from('conciliacao_vinculos').insert({ extrato_linha_id: linhaId, ref_tipo: refTipo, ref_id: refId, valor, regra, criado_por: 'manual', motivo: motivo ?? null });
   if (error) throw new Error(error.code === '23505' ? 'Este registro já está vinculado a outra linha' : error.message);

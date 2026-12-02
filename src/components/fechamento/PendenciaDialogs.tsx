@@ -13,7 +13,10 @@ import { buscarFornecedores, type FornecedorCadastro } from '@/hooks/useForneced
 import { encontrarConflitoApelido } from '@/lib/fornecedores/match';
 import { formatCurrency } from '@/lib/format';
 import { addDias } from '@/lib/conciliacao/datas';
-import { vincularManual, valorCusto } from '@/lib/conciliacao/servico';
+import { vincularManual, vincularManualVarios, valorCusto } from '@/lib/conciliacao/servico';
+import { nomesBatem, nomePagador, type LinhaC } from '@/lib/conciliacao/regras';
+import { diffDias } from '@/lib/conciliacao/datas';
+import { Checkbox } from '@/components/ui/checkbox';
 import type { Pendencia } from '@/hooks/useFechamento';
 
 const br = (d: string | null) => d ? d.split('-').reverse().join('/') : '—';
@@ -26,6 +29,82 @@ function useInvalidar() {
 }
 
 export function VincularDialog({ p, onClose }: { p: Pendencia | null; onClose: () => void }) {
+  if (p && p.ref_tipo === 'extrato_linha' && Number(p.valor) > 0) return <VincularEntradaDialog p={p} onClose={onClose} />;
+  return <VincularSimplesDialog p={p} onClose={onClose} />;
+}
+
+interface PagCand { id: string; tipo: string; valor: number; data: string; servico_id: string; cliente: string | null; bate: boolean; }
+
+/** Incoming line ↔ one or more unlinked service payments; enabled only when the selected sum is within R$ 0,05. */
+function VincularEntradaDialog({ p, onClose }: { p: Pendencia; onClose: () => void }) {
+  const invalidar = useInvalidar();
+  const [todosTipos, setTodosTipos] = useState(false);
+  const [busca, setBusca] = useState('');
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [saving, setSaving] = useState(false);
+  const alvo = Number(p.valor);
+  const { data, isLoading } = useQuery({
+    queryKey: ['fechamento', 'candidatos-entrada', p.ref_id, todosTipos],
+    queryFn: async () => {
+      const { data: linha, error: e1 } = await supabase.from('extrato_linhas').select('id, origem, data, movimento, descricao, contraparte, valor, fornecedor_id').eq('id', p.ref_id).single();
+      if (e1) throw e1;
+      const pagador = nomePagador(linha as LinhaC);
+      const tipos = todosTipos ? ['Pix CNPJ', 'Pix Máquina', 'Dinheiro', 'Débito', 'Crédito à vista', 'Crédito Parcelado']
+        : [linha.origem === 'stone' ? 'Pix Máquina' : 'Pix CNPJ'];
+      const { data: pg, error } = await supabase.from('servicos_pagamentos').select('id, tipo, valor, data_pagamento, servico_id, servicos(clientes(nome))')
+        .eq('pago', true).in('tipo', tipos).gte('data_pagamento', addDias(linha.data, -30)).lte('data_pagamento', addDias(linha.data, 3)).limit(500);
+      if (error) throw error;
+      const ids = (pg || []).map((x: any) => x.id);
+      const ja = new Set<string>();
+      for (let i = 0; i < ids.length; i += 100) {
+        const { data: v } = await supabase.from('conciliacao_vinculos').select('ref_id').eq('ref_tipo', 'servico_pagamento').in('ref_id', ids.slice(i, i + 100));
+        (v || []).forEach(x => ja.add(x.ref_id));
+      }
+      const lista: PagCand[] = (pg || []).filter((x: any) => !ja.has(x.id)).map((x: any) => {
+        const cliente = x.servicos?.clientes?.nome ?? null;
+        return { id: x.id, tipo: x.tipo, valor: Number(x.valor), data: x.data_pagamento, servico_id: x.servico_id, cliente, bate: nomesBatem(cliente, pagador) };
+      }).sort((a, b) => Number(b.bate) - Number(a.bate) || Math.abs(diffDias(a.data, linha.data)) - Math.abs(diffDias(b.data, linha.data)));
+      return { pagador, lista };
+    },
+  });
+  const lista = (data?.lista ?? []).filter(c => { const q = busca.trim().toLowerCase(); return !q || c.servico_id.toLowerCase().includes(q) || (c.cliente ?? '').toLowerCase().includes(q); });
+  const escolhidos = (data?.lista ?? []).filter(c => sel.has(c.id));
+  const soma = Math.round(escolhidos.reduce((s, c) => s + c.valor, 0) * 100) / 100;
+  const dif = Math.round((alvo - soma) * 100) / 100;
+  const pode = escolhidos.length > 0 && Math.abs(dif) <= 0.05 + 1e-9;
+  const toggle = (id: string) => setSel(s => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const salvar = async () => {
+    setSaving(true);
+    try {
+      await vincularManualVarios(p.ref_id, escolhidos.map(c => ({ ref_tipo: 'servico_pagamento', ref_id: c.id, valor: c.valor })));
+      toast.success('Vinculado'); invalidar(); onClose();
+    } catch (e: any) { toast.error(e?.message || 'Erro ao vincular'); } finally { setSaving(false); }
+  };
+  return <Dialog open onOpenChange={o => !o && onClose()}>
+    <DialogContent className="max-w-lg bg-popover border-border">
+      <DialogHeader><DialogTitle>Vincular a pagamentos de OS</DialogTitle></DialogHeader>
+      <p className="text-sm text-muted-foreground">{br(p.data)} · {data?.pagador || p.descricao} · {formatCurrency(alvo)}</p>
+      <Input placeholder="Buscar por OS ou cliente" value={busca} onChange={e => setBusca(e.target.value)} className="bg-card" />
+      <label className="flex items-center gap-2 text-sm"><Checkbox checked={todosTipos} onCheckedChange={v => { setTodosTipos(!!v); setSel(new Set()); }} />Mostrar todos os tipos</label>
+      <div className="max-h-72 overflow-y-auto space-y-1" aria-label="Pagamentos">
+        {isLoading ? <p className="text-sm text-muted-foreground">Buscando...</p> : !lista.length ? <p className="text-sm text-muted-foreground">Nenhum pagamento sem vínculo encontrado.</p> :
+          lista.map(c => <label key={c.id} className={`flex items-center gap-2 rounded border p-2 text-sm cursor-pointer ${sel.has(c.id) ? 'border-primary bg-primary/10' : 'border-border hover:bg-muted/40'}`}>
+            <Checkbox checked={sel.has(c.id)} onCheckedChange={() => toggle(c.id)} />
+            <span className="flex-1 min-w-0">
+              <span className="block text-xs text-muted-foreground">OS {c.servico_id} · {c.tipo} · {br(c.data)}</span>
+              <span className={`block truncate ${c.bate ? 'text-primary' : ''}`}>{c.cliente ?? 'Sem cliente'}</span>
+            </span>
+            <span className="font-medium shrink-0">{formatCurrency(c.valor)}</span>
+          </label>)}
+      </div>
+      <div className="flex justify-between text-sm"><span>Selecionado: <b>{formatCurrency(soma)}</b></span>
+        <span className={Math.abs(dif) <= 0.05 ? 'text-green-500' : 'text-destructive'}>Diferença: {formatCurrency(dif)}</span></div>
+      <DialogFooter><Button variant="outline" onClick={onClose}>Cancelar</Button><Button onClick={salvar} disabled={!pode || saving}>Vincular ({escolhidos.length})</Button></DialogFooter>
+    </DialogContent>
+  </Dialog>;
+}
+
+function VincularSimplesDialog({ p, onClose }: { p: Pendencia | null; onClose: () => void }) {
   const invalidar = useInvalidar();
   const [valor, setValor] = useState('0');
   const [janela, setJanela] = useState(7);

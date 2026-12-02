@@ -6,7 +6,10 @@ export interface LinhaC {
   id: string; origem: 'inter' | 'stone'; data: string; movimento: string; descricao: string;
   contraparte: string | null; valor: number; fornecedor_id: string | null;
 }
-export interface PagamentoC { id: string; tipo: string; valor: number; taxa_aplicada: number; data_pagamento: string | null; }
+export interface PagamentoC {
+  id: string; tipo: string; valor: number; taxa_aplicada: number; data_pagamento: string | null;
+  servico_id?: string | null; /** clientes.nome of the service; null/undefined = unknown client (quick service). */ cliente_nome?: string | null;
+}
 export interface LancamentoC { id: string; data: string; valor_realizado: number; fornecedor_id: string | null; }
 export interface AbertoC {
   id: string; data: string; descricao: string; valor_previsto: number; fornecedor_id: string | null;
@@ -81,13 +84,15 @@ export function conciliar(e: EntradaConciliacao): { vinculos: VinculoC[]; linhas
     if (i) { vincular([s], [{ tipo: 'extrato_linha', id: i.id, valor: i.valor }], 'transferencia_interna'); Object.assign(res.get(i.id)!, { status: 'conciliado', regra_aplicada: 'transferencia_interna' }); }
   }
 
-  // b/d. Pix ↔ payment of the given type, same value, ±1 day.
+  // b/d. Pix ↔ payment of the given type, same value, ±1 day. Payer name must match the client, or the OS has no client.
+  const pixDe: [(l: LinhaC) => boolean, string][] = [];
   const regraPix = (filtro: (l: LinhaC) => boolean, tipo: string, regra: string) => {
+    pixDe.push([filtro, tipo]);
     for (const l of e.linhas.filter(x => filtro(x) && livre(x))) {
-      const cand = pags.filter(p => p.tipo === tipo && !usado('servico_pagamento', p.id) && igual(p.valor, l.valor));
-      const ok = cand.filter(p => Math.abs(diffDias(p.data_pagamento!, l.data)) <= 1);
-      if (ok.length) { const p = maisPerto(ok, x => x.data_pagamento!, l.data); vincular([l], [{ tipo: 'servico_pagamento', id: p.id, valor: p.valor }], regra); }
-      else if (cand.length) { const p = maisPerto(cand, x => x.data_pagamento!, l.data); quase(l, `${regra}_data_diferente`, { pagamento_id: p.id, data_pagamento: p.data_pagamento }); }
+      const ok = pags.filter(p => p.tipo === tipo && !usado('servico_pagamento', p.id) && igual(p.valor, l.valor) && Math.abs(diffDias(p.data_pagamento!, l.data)) <= 1);
+      const auto = ok.filter(p => classeNome(p, nomePagador(l)) === 1);
+      const pool = auto.length ? auto : ok.filter(p => classeNome(p, nomePagador(l)) === 2);
+      if (pool.length) { const p = maisPerto(pool, x => x.data_pagamento!, l.data); vincular([l], [{ tipo: 'servico_pagamento', id: p.id, valor: p.valor }], regra); }
     }
   };
   regraPix(isPixMaquina, 'Pix Máquina', 'pix_maquininha');
@@ -109,6 +114,44 @@ export function conciliar(e: EntradaConciliacao): { vinculos: VinculoC[]; linhas
   }
 
   regraPix(l => isPixRecebidoInter(l) && !isAvTech(l), 'Pix CNPJ', 'pix_inter');
+
+  // d2. 1 Pix ↔ 2–5 payments of the payer's client in [data−3, data+1]; exactly one combination auto-links.
+  const candPix = (l: LinhaC, tipo: string) => pags.filter(p => p.tipo === tipo && !usado('servico_pagamento', p.id) && p.valor > 0 &&
+    diffDias(p.data_pagamento!, l.data) >= -3 && diffDias(p.data_pagamento!, l.data) <= 1);
+  const infoPag = (p: PagamentoC) => ({ id: p.id, servico_id: p.servico_id ?? null, cliente: p.cliente_nome ?? null, valor: p.valor, data_pagamento: p.data_pagamento });
+  for (const [filtro, tipo] of pixDe) {
+    for (const l of e.linhas.filter(x => filtro(x) && livre(x))) {
+      const pag = nomePagador(l);
+      const bate = candPix(l, tipo).filter(p => classeNome(p, pag) === 1).slice(0, 20);
+      const combos = acharCombinacoes(bate.map(p => cents(p.valor)), cents(l.valor), 2, 5, 5, 2);
+      if (combos.length === 1) { vincular([l], combos[0].map(i => ({ tipo: 'servico_pagamento' as const, id: bate[i].id, valor: bate[i].valor })), 'pix_varias_os'); continue; }
+      if (combos.length > 1) { quase(l, 'pix_varias_os', { combinacoes: combos.map(c => c.map(i => infoPag(bate[i]))) }); continue; }
+      const todos = candPix(l, tipo).slice(0, 20);
+      const outras = acharCombinacoes(todos.map(p => cents(p.valor)), cents(l.valor), 2, 5, 5, 3);
+      if (outras.length) quase(l, 'pix_varias_os', { combinacoes: outras.map(c => c.map(i => infoPag(todos[i]))) });
+    }
+    // Inverse: 2+ Pix of the same payer on the same day summing exactly to one payment.
+    const porPagador = new Map<string, LinhaC[]>();
+    e.linhas.filter(x => filtro(x) && livre(x) && normalizarTexto(nomePagador(x))).forEach(x => {
+      const k = `${x.data}|${normalizarTexto(nomePagador(x))}`; porPagador.set(k, [...(porPagador.get(k) ?? []), x]);
+    });
+    for (const ls of porPagador.values()) {
+      if (ls.length < 2) continue;
+      const pag = nomePagador(ls[0]);
+      for (const p of candPix(ls[0], tipo).filter(x => classeNome(x, pag) !== 3)) {
+        const livres = ls.filter(livre).slice(0, 12);
+        const c = acharCombinacao(livres.map(x => cents(x.valor)), cents(p.valor), 2, 5);
+        if (c) vincular(c.map(i => livres[i]), [{ tipo: 'servico_pagamento', id: p.id, valor: p.valor }], 'pix_parcial');
+      }
+    }
+    // Near misses: same value but another client's OS → never auto; otherwise a date mismatch.
+    for (const l of e.linhas.filter(x => filtro(x) && livre(x))) {
+      const cand = pags.filter(p => p.tipo === tipo && !usado('servico_pagamento', p.id) && igual(p.valor, l.valor));
+      const perto = cand.filter(p => Math.abs(diffDias(p.data_pagamento!, l.data)) <= 1);
+      if (perto.length) quase(l, 'pix_nome_diferente', { pagador: nomePagador(l), candidatos: perto.map(infoPag) });
+      else if (cand.length) { const p = maisPerto(cand, x => x.data_pagamento!, l.data); quase(l, `${tipo === 'Pix CNPJ' ? 'pix_inter' : 'pix_maquininha'}_data_diferente`, { pagamento_id: p.id, data_pagamento: p.data_pagamento }); }
+    }
+  }
 
   // e. Inter outflow ↔ expense entry, same value, −3/+5 days; prefer the alias supplier, then closest date.
   const janela = (linha: string, ref: string | null) => { if (!ref) return false; const d = diffDias(linha, ref); return d >= -3 && d <= 5; };
@@ -199,4 +242,32 @@ export function acharCombinacao(valores: number[], alvo: number, min: number, ma
     return null;
   };
   return rec(0, alvo, []);
+}
+
+/** Payer name of an incoming Pix line: Inter = descricao, Stone = contraparte (Origem column). */
+export const nomePagador = (l: LinhaC) => (l.origem === 'stone' ? l.contraparte : l.descricao) ?? '';
+
+/** Names match when one contains the other or they share ≥ 2 words of 3+ letters (accent/case-insensitive). */
+export function nomesBatem(a: string | null | undefined, b: string | null | undefined): boolean {
+  const na = normalizarTexto(a ?? ''), nb = normalizarTexto(b ?? '');
+  if (!na || !nb) return false;
+  if (na.includes(nb) || nb.includes(na)) return true;
+  const pa = new Set(na.split(' ').filter(w => w.length >= 3));
+  return [...new Set(nb.split(' ').filter(w => w.length >= 3))].filter(w => pa.has(w)).length >= 2;
+}
+/** 1 = client name matches payer, 2 = OS without client, 3 = another client. */
+export const classeNome = (p: PagamentoC, pagador: string): 1 | 2 | 3 =>
+  !p.cliente_nome ? 2 : nomesBatem(p.cliente_nome, pagador) ? 1 : 3;
+
+/** Up to `limite` index combinations (size min..max) whose sum is within `tol` cents of alvo. */
+export function acharCombinacoes(valores: number[], alvo: number, min: number, max: number, tol: number, limite: number): number[][] {
+  const out: number[][] = [];
+  const rec = (start: number, soma: number, pick: number[]) => {
+    if (out.length >= limite) return;
+    if (pick.length >= min && Math.abs(soma - alvo) <= tol) { out.push(pick); return; }
+    if (pick.length === max || soma > alvo + tol) return;
+    for (let i = start; i < valores.length && out.length < limite; i++) rec(i + 1, soma + valores[i], [...pick, i]);
+  };
+  rec(0, 0, []);
+  return out;
 }

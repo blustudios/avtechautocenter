@@ -19,3 +19,4 @@
 - Statement parsing and import (parsers, decodificarCsv, importarTextoExtrato) live in supabase/functions/_shared/conciliacao/; browser upload and the extrato-email webhook both call them. Why: one import path, same dedupe and Inter cut-over.
 - The extrato-email webhook (Postmark Inbound) authenticates with Basic Auth from secrets, is idempotent on integracao_execucoes(integracao, message_id), and answers 200 to Postmark except on auth failure (401). Why: no duplicate imports and no endless Postmark retries.
 - Open instalments (rule i, parcela_em_aberto) are only suggested in pendencia_info; payment + link happen only via the staff RPC marcar_parcela_paga, which refuses closed days. Why: never mark a bill paid without the user confirming.
+- Incoming Pix auto-links only when the payer name matches the OS client (nomesBatem) or the OS has no client; other clients become 'pix_nome_diferente' suggestions. Why: equal value+date alone linked the wrong customer.

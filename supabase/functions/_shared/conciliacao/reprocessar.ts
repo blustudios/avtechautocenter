@@ -53,7 +53,7 @@ export async function reprocessarCom(db: Db, inicio: string, fim: string): Promi
   const [linhasDb, vinculos, pagamentos, lancamentos, custos, apelidos, feriados] = await Promise.all([
     todas<R>((a, b) => db.from('extrato_linhas').select('id, origem, data, movimento, descricao, contraparte, valor, fornecedor_id, status').gte('data', inicio).lte('data', fim).order('id').range(a, b)),
     todas<R>((a, b) => db.from('conciliacao_vinculos').select('ref_tipo, ref_id, criado_por, extrato_linha_id, extrato_linhas(data)').order('id').range(a, b)),
-    todas<R>((a, b) => db.from('servicos_pagamentos').select('id, tipo, valor, taxa_aplicada, data_pagamento').eq('pago', true).gte('data_pagamento', addDias(ini, -7)).lte('data_pagamento', end).order('id').range(a, b)),
+    todas<R>((a, b) => db.from('servicos_pagamentos').select('id, tipo, valor, taxa_aplicada, data_pagamento, servico_id, servicos(clientes(nome))').eq('pago', true).gte('data_pagamento', addDias(ini, -7)).lte('data_pagamento', end).order('id').range(a, b)),
     todas<R>((a, b) => db.from('financeiro_lancamentos').select('id, data, valor_realizado, fornecedor_id, financeiro_origens(nome)').eq('tipo', 'saida').gt('valor_realizado', 0).gte('data', ini).lte('data', end).order('id').range(a, b)),
     todas<R>((a, b) => db.from('servicos_custos').select('id, valor, quantidade, data_compra, fornecedor_id, forma_pagamento').neq('forma_pagamento', 'Dinheiro').gte('data_compra', ini).lte('data_compra', end).order('id').range(a, b)),
     buscarApelidos(db),
@@ -65,7 +65,7 @@ export async function reprocessarCom(db: Db, inicio: string, fim: string): Promi
   const { linhas, usados } = prepararReprocesso(linhasDb, vinculos, inicio, fim, new Set(fechadasDb.map(f => f.data)));
   const r = conciliar({
     linhas, apelidos, usados, feriados: new Set(feriados.map((f: R) => f.data)),
-    pagamentos: pagamentos.map((p: R) => ({ ...p, valor: Number(p.valor), taxa_aplicada: Number(p.taxa_aplicada) })),
+    pagamentos: pagamentos.map(({ servicos, ...p }: R) => ({ ...p, cliente_nome: servicos?.clientes?.nome ?? null, valor: Number(p.valor), taxa_aplicada: Number(p.taxa_aplicada) })),
     lancamentos: lancamentos.filter((l: R) => l.financeiro_origens?.nome !== 'Dinheiro').map((l: R) => ({ id: l.id, data: l.data, valor_realizado: Number(l.valor_realizado), fornecedor_id: l.fornecedor_id })),
     abertos: abertos.filter((l: R) => !Number(l.valor_realizado)).map((l: R) => ({ id: l.id, data: l.data, descricao: l.descricao, valor_previsto: Number(l.valor_previsto),
       fornecedor_id: l.fornecedor_id, fornecedor_nome: l.fornecedores?.nome ?? null, parcela_atual: l.parcela_atual, parcela_total: l.parcela_total })),
