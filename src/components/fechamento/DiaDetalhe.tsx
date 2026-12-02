@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { X, RefreshCw, Lock, Unlock, Link2, EyeOff, PlusCircle, Tag, CheckCircle2 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
@@ -11,7 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { formatCurrency } from '@/lib/format';
 import { podeFecharDia } from '@/lib/conciliacao/fechamento';
 import { reprocessar, vincularManual } from '@/lib/conciliacao/servico';
-import { usePendenciasDia, type Pendencia, type ResumoDia } from '@/hooks/useFechamento';
+import { usePendenciasDia, ROTULO_ORIGEM, type Pendencia, type ResumoDia } from '@/hooks/useFechamento';
 import { useFornecedores } from '@/hooks/useFornecedores';
 import { LancamentoSaidaDialog } from '@/components/financeiro/LancamentoSaidaDialog';
 import { VincularDialog, IgnorarDialog, SalvarApelidoDialog } from './PendenciaDialogs';
@@ -26,6 +26,8 @@ const TIPO: Record<string, string> = {
 const QUASE: Record<string, string> = {
   cartoes: 'Cartões: soma não bateu', pix_maquininha_data_diferente: 'Pix maquininha com data diferente',
   pix_inter_data_diferente: 'Pix CNPJ com data diferente', lancamento_valor_diferente: 'Lançamento do fornecedor com valor diferente', parcela_em_aberto: 'Parcela em aberto encontrada',
+  venda_stone_quase: 'Venda Stone com pagamento parecido (data ou tipo/parcelas diferente)', venda_stone_varias_os: 'Venda Stone pode corresponder a várias OS',
+  pix_nome_diferente: 'Pix com nome de outro cliente', pix_varias_os: 'Pix pode corresponder a várias OS',
 };
 
 function Linha({ k, v, destaque }: { k: string; v: string; destaque?: 'ok' | 'erro' }) {
@@ -76,6 +78,15 @@ export function DiaDetalhe({ dia, resumo, onClose }: { dia: string; resumo?: Res
     recorrencia_id: null, is_auto: false, mes_referencia: lancar.data.slice(0, 7) + '-01', fornecedor_id: fornLancar?.id ?? null,
   } as any : null;
 
+  const { data: taxasDiv = [] } = useQuery({
+    queryKey: ['fechamento', 'taxa-divergente', dia],
+    queryFn: async () => {
+      const { data, error } = await supabase.from('extrato_linhas').select('id, descricao, valor, pendencia_info').eq('data', dia).eq('origem', 'stone_vendas').not('pendencia_info->taxa_divergente', 'is', null);
+      if (error) throw error;
+      return (data || []) as any[];
+    },
+  });
+  const vendasDia = n(resumo?.vendas_stone_qtd) > 0;
   const sugeridas = pendencias.filter(p => candidatosDe(p).length === 1);
   const cartaoDif = n(resumo?.cartoes_recebido) - n(resumo?.cartoes_esperado);
   return <section className="rounded-lg border border-border bg-card p-4 space-y-4" aria-label={`Dia ${br(dia)}`}>
@@ -98,10 +109,17 @@ export function DiaDetalhe({ dia, resumo, onClose }: { dia: string; resumo?: Res
         <Linha k="Saldo do extrato" v={resumo?.saldo_inter_extrato == null ? '—' : formatCurrency(n(resumo.saldo_inter_extrato))} />
       </div>
       <div className="rounded border border-border p-3 space-y-1"><h3 className="text-sm font-semibold mb-1">Stone</h3>
+        {vendasDia ? <>
+          <Linha k={`Vendas (${n(resumo?.vendas_stone_qtd)})`} v={formatCurrency(n(resumo?.vendas_stone_bruto))} />
+          <Linha k="Líquido" v={formatCurrency(n(resumo?.vendas_stone_liquido))} />
+          <Linha k="Taxas" v={formatCurrency(n(resumo?.vendas_stone_bruto) - n(resumo?.vendas_stone_liquido))} />
+          {n(resumo?.taxa_divergente_qtd) > 0 && <Linha k="Taxa divergente" v={`${resumo!.taxa_divergente_qtd} venda(s)`} destaque="erro" />}
+        </> : <>
         <Linha k="Pix maquininha" v={formatCurrency(n(resumo?.pix_stone))} />
         <Linha k="Cartões esperado" v={formatCurrency(n(resumo?.cartoes_esperado))} />
         <Linha k="Cartões recebido" v={formatCurrency(n(resumo?.cartoes_recebido))} destaque={Math.abs(cartaoDif) <= 0.05 ? 'ok' : 'erro'} />
         <Linha k="Saldo do extrato" v={resumo?.saldo_stone_extrato == null ? '—' : formatCurrency(n(resumo.saldo_stone_extrato))} />
+        </>}
       </div>
       <div className="rounded border border-border p-3 space-y-1"><h3 className="text-sm font-semibold mb-1">Dinheiro</h3>
         <Linha k="Recebido em OS" v={formatCurrency(n(resumo?.dinheiro_os))} />
@@ -110,6 +128,11 @@ export function DiaDetalhe({ dia, resumo, onClose }: { dia: string; resumo?: Res
         {resumo?.diferenca_dinheiro != null && <Linha k="Diferença" v={formatCurrency(n(resumo.diferenca_dinheiro))} destaque={n(resumo.diferenca_dinheiro) === 0 ? 'ok' : 'erro'} />}
       </div>
     </div>
+
+    {taxasDiv.length > 0 && <div role="status" className="rounded border border-yellow-500/40 bg-yellow-500/10 p-3 text-sm text-yellow-200 space-y-1">
+      <p className="font-medium">Taxa divergente (não impede o fechamento)</p>
+      {taxasDiv.map(t => { const x = t.pendencia_info?.taxa_divergente ?? {}; return <p key={t.id} className="text-xs">{t.descricao} · {formatCurrency(Number(t.valor))}: taxa divergente (real {x.real_pct}% vs cadastrada {x.cadastrada_pct}%)</p>; })}
+    </div>}
 
     <div>
       <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
@@ -125,7 +148,7 @@ export function DiaDetalhe({ dia, resumo, onClose }: { dia: string; resumo?: Res
               return <li key={p.ref_tipo + p.ref_id} className="rounded border border-border p-3">
                 <div className="flex flex-wrap justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="text-xs text-muted-foreground">{TIPO[p.tipo_pendencia] ?? p.tipo_pendencia} · {p.origem === 'inter' ? 'Inter' : 'Stone'}</p>
+                    <p className="text-xs text-muted-foreground">{TIPO[p.tipo_pendencia] ?? p.tipo_pendencia} · {ROTULO_ORIGEM[p.origem] ?? p.origem}</p>
                     <p className="text-sm break-words">{p.descricao}</p>
                     {p.fornecedor_sugerido && <p className="text-xs text-primary">Sugerido: {p.fornecedor_sugerido}</p>}
                     {p.regra_quase && <p className="text-xs text-yellow-300">{QUASE[p.regra_quase] ?? p.regra_quase}

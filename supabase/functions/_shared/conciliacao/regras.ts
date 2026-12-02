@@ -3,12 +3,14 @@ import { encontrarFornecedorPorTextoExtrato, normalizarTexto, type ApelidoExtrat
 
 export type RefTipo = 'servico_pagamento' | 'lancamento' | 'servico_custo' | 'caixa_movimento' | 'extrato_linha';
 export interface LinhaC {
-  id: string; origem: 'inter' | 'stone'; data: string; movimento: string; descricao: string;
+  id: string; origem: 'inter' | 'stone' | 'stone_vendas'; data: string; movimento: string; descricao: string;
   contraparte: string | null; valor: number; fornecedor_id: string | null;
+  /** Stone sales report metadata (extrato_linhas.raw). */ meta?: VendaMeta | null;
 }
+export interface VendaMeta { forma?: string; parcelas?: number; liquido?: number; taxa_real?: number; hora?: string | null; status?: string | null }
 export interface PagamentoC {
   id: string; tipo: string; valor: number; taxa_aplicada: number; data_pagamento: string | null;
-  servico_id?: string | null; /** clientes.nome of the service; null/undefined = unknown client (quick service). */ cliente_nome?: string | null;
+  servico_id?: string | null; maquininha?: string | null; parcelas?: number | null; /** clientes.nome of the service; null/undefined = unknown client (quick service). */ cliente_nome?: string | null;
 }
 export interface LancamentoC { id: string; data: string; valor_realizado: number; fornecedor_id: string | null; }
 export interface AbertoC {
@@ -32,6 +34,8 @@ export interface EntradaConciliacao {
   feriados: Set<string>;
   /** "ref_tipo:ref_id" already linked elsewhere (manual links, other periods). */
   usados?: Set<string>;
+  /** config_integracoes.stone_vendas_inicio: from this date Stone comes from the sales report, not the account statement. */
+  corteStone?: string | null;
   novoId?: () => string;
 }
 
@@ -43,10 +47,34 @@ const r2 = (v: number) => Math.round(v * 100) / 100;
 
 export const isTransferenciaStone = (l: LinhaC) => l.origem === 'stone' && l.valor < 0 && normalizarTexto(l.descricao) === 'pix';
 export const isPixRecebidoInter = (l: LinhaC) => l.origem === 'inter' && normalizarTexto(l.movimento) === 'pix recebido';
-export const isAvTech = (l: LinhaC) => normalizarTexto(l.descricao).includes('av tech');
+export const isAvTech = (l: LinhaC) => { const d = normalizarTexto(l.descricao); return d.includes('av tech') || d.includes('bruno yuki tomari'); };
 export const isPixMaquina = (l: LinhaC) => l.origem === 'stone' && l.valor > 0 && normalizarTexto(l.descricao) === 'transacao';
 export const isCartaoStone = (l: LinhaC) => l.origem === 'stone' && l.valor > 0 &&
   ['recebivel de cartao', 'transferencia entre contas stone'].includes(normalizarTexto(l.descricao));
+export const TOLERANCIA_VENDA = 0.05;
+export const TIPOS_STONE = ['Pix Máquina', 'Débito', 'Crédito à vista', 'Crédito Parcelado'];
+/** Stone sale → expected platform payment type + instalments. */
+export function tipoEsperadoVenda(forma: string, parcelas: number): { tipo: string; parcelas: number | null } {
+  const f = normalizarTexto(forma);
+  if (f.startsWith('pix')) return { tipo: 'Pix Máquina', parcelas: null };
+  if (f.startsWith('debito')) return { tipo: 'Débito', parcelas: null };
+  return (parcelas || 1) >= 2 ? { tipo: 'Crédito Parcelado', parcelas } : { tipo: 'Crédito à vista', parcelas: null };
+}
+export const vendaCompativel = (l: LinhaC, p: PagamentoC) => {
+  const esp = tipoEsperadoVenda(l.meta?.forma ?? '', Number(l.meta?.parcelas ?? 1));
+  return p.tipo === esp.tipo && (esp.parcelas === null || Number(p.parcelas ?? 0) === esp.parcelas);
+};
+const ehStone = (p: PagamentoC) => normalizarTexto(p.maquininha ?? '') === 'stone' || (!p.maquininha && p.tipo === 'Pix Máquina');
+/** Fee check of a sale group: real fee (gross − net) vs platform fee; null when within R$ 0,05. */
+export function checarTaxa(vendas: LinhaC[], pagamentos: PagamentoC[]): Record<string, unknown> | null {
+  const bruto = vendas.reduce((s, l) => s + l.valor, 0);
+  const real = vendas.reduce((s, l) => s + (l.valor - Number(l.meta?.liquido ?? l.valor)), 0);
+  const base = pagamentos.reduce((s, p) => s + p.valor, 0);
+  const cad = pagamentos.reduce((s, p) => s + p.valor * (p.taxa_aplicada || 0) / 100, 0);
+  if (Math.abs(real - cad) <= TOLERANCIA_VENDA + 1e-9) return null;
+  const pct = (v: number, b: number) => b ? Math.round(v / b * 10000) / 100 : 0;
+  return { real_pct: pct(real, bruto), cadastrada_pct: pct(cad, base), real_valor: r2(real), cadastrada_valor: r2(cad), diferenca: r2(real - cad) };
+}
 export const valorLiquido = (p: PagamentoC) => p.valor * (1 - (p.taxa_aplicada || 0) / 100);
 
 /** Pure reconciliation: applies rules a–g in order, never reusing a platform record (rule h). */
@@ -79,9 +107,62 @@ export function conciliar(e: EntradaConciliacao): { vinculos: VinculoC[]; linhas
   const pags = e.pagamentos.filter(p => p.data_pagamento);
 
   // a. Internal transfer Stone Pix out ↔ Inter Pix in from Av Tech, same value and day.
-  for (const s of e.linhas.filter(l => isTransferenciaStone(l) && livre(l))) {
+  for (const s of e.linhas.filter(l => isTransferenciaStone(l) && livre(l) && (!e.corteStone || l.data < e.corteStone))) {
     const i = e.linhas.find(l => livre(l) && isPixRecebidoInter(l) && isAvTech(l) && l.data === s.data && igual(l.valor, -s.valor));
     if (i) { vincular([s], [{ tipo: 'extrato_linha', id: i.id, valor: i.valor }], 'transferencia_interna'); Object.assign(res.get(i.id)!, { status: 'conciliado', regra_aplicada: 'transferencia_interna' }); }
+  }
+
+  // a2. From the Stone cut-over there is no Stone statement: Inter Pix in from the company itself is an internal transfer on its own.
+  const corte = e.corteStone ?? null;
+  for (const i of e.linhas.filter(l => corte && l.data >= corte && livre(l) && isPixRecebidoInter(l) && isAvTech(l))) {
+    const grupo = novoId(); usar('extrato_linha', i.id);
+    vinculos.push({ grupo, extrato_linha_id: i.id, ref_tipo: 'extrato_linha', ref_id: i.id, valor: r2(i.valor), regra: 'transferencia_interna' });
+    Object.assign(res.get(i.id)!, { status: 'conciliado', regra_aplicada: 'transferencia_interna', regra_quase: null, pendencia_info: null });
+  }
+
+  // v. Stone sales report ↔ Stone payments on the same day, gross value; type/instalments must match for auto links.
+  const vendas = () => e.linhas.filter(l => l.origem === 'stone_vendas' && l.valor > 0 && livre(l)).sort((a, b) => (a.data + (a.meta?.hora ?? '')).localeCompare(b.data + (b.meta?.hora ?? '')));
+  const pagStone = (dia: string) => pags.filter(p => ehStone(p) && TIPOS_STONE.includes(p.tipo) && !usado('servico_pagamento', p.id) && p.data_pagamento === dia);
+  const perto = (a: number, b: number) => Math.abs(a - b) <= TOLERANCIA_VENDA + 1e-9;
+  const vincularVenda = (ls: LinhaC[], ps: PagamentoC[], regra: string) => {
+    vincular(ls, ps.map(p => ({ tipo: 'servico_pagamento' as const, id: p.id, valor: p.valor })), regra);
+    const taxa = checarTaxa(ls, ps);
+    if (taxa) ls.forEach(l => { res.get(l.id)!.pendencia_info = { taxa_divergente: taxa }; });
+  };
+  for (const l of vendas()) {
+    const ok = pagStone(l.data).filter(p => perto(p.valor, l.valor) && vendaCompativel(l, p))
+      .sort((a, b) => Math.abs(a.valor - l.valor) - Math.abs(b.valor - l.valor));
+    if (ok.length) vincularVenda([l], [ok[0]], 'venda_stone');
+  }
+  // N sales (split cards) ↔ 1 payment: exactly one combination of same-day sales.
+  for (const dia of [...new Set(vendas().map(l => l.data))]) {
+    for (const p of pagStone(dia)) {
+      const ls = vendas().filter(l => l.data === dia).slice(0, 12);
+      const combos = acharCombinacoes(ls.map(l => cents(l.valor)), cents(p.valor), 2, 4, 5, 2);
+      if (combos.length === 1 && combos[0].every(i => vendaCompativel(ls[i], p))) vincularVenda(combos[0].map(i => ls[i]), [p], 'venda_stone_dividida');
+    }
+  }
+  // 1 sale ↔ N payments of the same client (or same OS) on that day.
+  for (const l of vendas()) {
+    const cand = pagStone(l.data).filter(p => vendaCompativel(l, p) && p.valor > 0);
+    const grupos = new Map<string, PagamentoC[]>();
+    cand.forEach(p => { const k = p.cliente_nome ? `c:${normalizarTexto(p.cliente_nome)}` : `s:${p.servico_id ?? p.id}`; grupos.set(k, [...(grupos.get(k) ?? []), p]); });
+    const achados: PagamentoC[][] = [];
+    for (const g of grupos.values()) {
+      if (g.length < 2) continue;
+      acharCombinacoes(g.slice(0, 15).map(p => cents(p.valor)), cents(l.valor), 2, 5, 5, 2).forEach(c => achados.push(c.map(i => g[i])));
+    }
+    if (achados.length === 1) vincularVenda([l], achados[0], 'venda_stone_varias_os');
+    else if (achados.length > 1) quase(l, 'venda_stone_varias_os', { combinacoes: achados.slice(0, 3).map(c => c.map(p => ({ id: p.id, servico_id: p.servico_id ?? null, cliente: p.cliente_nome ?? null, tipo: p.tipo, valor: p.valor }))) });
+  }
+  // Near misses: same value but ±1 day or different type/instalments → suggestion only.
+  for (const l of vendas()) {
+    const esp = tipoEsperadoVenda(l.meta?.forma ?? '', Number(l.meta?.parcelas ?? 1));
+    const cand = pags.filter(p => ehStone(p) && TIPOS_STONE.includes(p.tipo) && !usado('servico_pagamento', p.id) && perto(p.valor, l.valor)
+      && Math.abs(diffDias(p.data_pagamento!, l.data)) <= 1);
+    if (cand.length) quase(l, 'venda_stone_quase', { esperado: esp, candidatos: cand.slice(0, 5).map(p => ({
+      id: p.id, servico_id: p.servico_id ?? null, cliente: p.cliente_nome ?? null, tipo: p.tipo, parcelas: p.parcelas ?? null, valor: p.valor, data_pagamento: p.data_pagamento,
+      motivo: p.data_pagamento !== l.data ? 'data diferente' : 'tipo/parcelas diferente' })) });
   }
 
   // b/d. Pix ↔ payment of the given type, same value, ±1 day. Payer name must match the client, or the OS has no client.
@@ -95,13 +176,13 @@ export function conciliar(e: EntradaConciliacao): { vinculos: VinculoC[]; linhas
       if (pool.length) { const p = maisPerto(pool, x => x.data_pagamento!, l.data); vincular([l], [{ tipo: 'servico_pagamento', id: p.id, valor: p.valor }], regra); }
     }
   };
-  regraPix(isPixMaquina, 'Pix Máquina', 'pix_maquininha');
+  regraPix(l => isPixMaquina(l) && (!corte || l.data < corte), 'Pix Máquina', 'pix_maquininha');
 
   // c. Cards: Stone settlement lines of day D ↔ card payments whose next business day is D (net of fees).
   const cartoesPorDia = new Map<string, LinhaC[]>();
-  e.linhas.filter(l => isCartaoStone(l) && livre(l)).forEach(l => cartoesPorDia.set(l.data, [...(cartoesPorDia.get(l.data) ?? []), l]));
+  e.linhas.filter(l => isCartaoStone(l) && livre(l) && (!corte || l.data < corte)).forEach(l => cartoesPorDia.set(l.data, [...(cartoesPorDia.get(l.data) ?? []), l]));
   for (const [dia, ls] of cartoesPorDia) {
-    const esperados = pags.filter(p => TIPOS_CARTAO.includes(p.tipo) && !usado('servico_pagamento', p.id) && proximoDiaUtil(p.data_pagamento!, e.feriados) === dia);
+    const esperados = pags.filter(p => TIPOS_CARTAO.includes(p.tipo) && (!corte || p.data_pagamento! < corte) && !usado('servico_pagamento', p.id) && proximoDiaUtil(p.data_pagamento!, e.feriados) === dia);
     const recebido = ls.reduce((s, l) => s + l.valor, 0);
     const esperado = esperados.reduce((s, p) => s + valorLiquido(p), 0);
     if (esperados.length && Math.abs(recebido - esperado) <= TOLERANCIA_CARTAO + 1e-9) {

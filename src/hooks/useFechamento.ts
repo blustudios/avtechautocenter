@@ -9,7 +9,9 @@ export interface ResumoDia {
   saldo_inter_extrato: number | null; saldo_stone_extrato: number | null;
   contagem_dinheiro: number | null; saldo_dinheiro_sistema: number | null; diferenca_dinheiro: number | null;
   fechado_em: string | null; reaberto_em: string | null; motivo_reabertura: string | null; observacoes: string | null;
+  vendas_stone_bruto: number; vendas_stone_liquido: number; vendas_stone_qtd: number; taxa_divergente_qtd: number;
 }
+export const ROTULO_ORIGEM: Record<string, string> = { inter: 'Inter', stone: 'Stone', stone_vendas: 'Venda Stone' };
 export interface Pendencia {
   data: string; lado: string; origem: string; descricao: string; valor: number;
   fornecedor_sugerido_id: string | null; fornecedor_sugerido: string | null; tipo_pendencia: string;

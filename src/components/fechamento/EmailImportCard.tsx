@@ -45,7 +45,7 @@ export function EmailImportCard() {
             {e.status === 'ok' && <span>{e.linhas_novas} novas · {e.linhas_existentes} já existentes</span>}
           </div>
           {d.assunto && <p className="text-muted-foreground truncate">{d.assunto}</p>}
-          {d.arquivos?.map((a, i) => <p key={i}>{a.nome}: {a.status === 'ok' ? `${a.origem === 'inter' ? 'Inter' : 'Stone'} · ${a.novas} novas / ${a.existentes} existentes` : a.motivo ?? a.erro ?? a.status}</p>)}
+          {d.arquivos?.map((a, i) => <p key={i}>{a.nome}: {a.status === 'ok' ? `${a.origem === 'inter' ? 'Inter' : a.origem === 'stone_vendas' ? 'Venda Stone' : 'Stone'} · ${a.novas} novas / ${a.existentes} existentes` : a.motivo ?? a.erro ?? a.status}</p>)}
           {e.mensagem_erro && <p className="text-red-400">{e.mensagem_erro}</p>}
         </div>;
       })}

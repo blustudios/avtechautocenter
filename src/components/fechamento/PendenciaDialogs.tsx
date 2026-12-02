@@ -50,7 +50,7 @@ function VincularEntradaDialog({ p, onClose }: { p: Pendencia; onClose: () => vo
       if (e1) throw e1;
       const pagador = nomePagador(linha as LinhaC);
       const tipos = todosTipos ? ['Pix CNPJ', 'Pix Máquina', 'Dinheiro', 'Débito', 'Crédito à vista', 'Crédito Parcelado']
-        : [linha.origem === 'stone' ? 'Pix Máquina' : 'Pix CNPJ'];
+        : linha.origem === 'stone_vendas' ? ['Pix Máquina', 'Débito', 'Crédito à vista', 'Crédito Parcelado'] : [linha.origem === 'stone' ? 'Pix Máquina' : 'Pix CNPJ'];
       const { data: pg, error } = await supabase.from('servicos_pagamentos').select('id, tipo, valor, data_pagamento, servico_id, servicos(clientes(nome))')
         .eq('pago', true).in('tipo', tipos).gte('data_pagamento', addDias(linha.data, -30)).lte('data_pagamento', addDias(linha.data, 3)).limit(500);
       if (error) throw error;
@@ -138,7 +138,7 @@ function VincularSimplesDialog({ p, onClose }: { p: Pendencia | null; onClose: (
         if (v > 0) q = q.or(`valor.eq.${v},valor.eq.${-v}`);
         const { data, error } = await q.limit(50);
         if (error) throw error;
-        out = (data || []).map((x: any) => ({ ref_tipo: 'extrato_linha', ref_id: x.id, data: x.data, descricao: `${x.origem === 'inter' ? 'Inter' : 'Stone'} · ${x.movimento} ${x.descricao}`, valor: Number(x.valor) }));
+        out = (data || []).map((x: any) => ({ ref_tipo: 'extrato_linha', ref_id: x.id, data: x.data, descricao: `${x.origem === 'inter' ? 'Inter' : x.origem === 'stone_vendas' ? 'Venda Stone' : 'Stone'} · ${x.movimento} ${x.descricao}`, valor: Number(x.valor) }));
       }
       if (doExtrato && out.length) {
         const { data: ja } = await supabase.from('conciliacao_vinculos').select('ref_id').in('ref_id', out.map(c => c.ref_id));

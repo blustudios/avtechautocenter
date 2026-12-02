@@ -1399,6 +1399,10 @@ export type Database = {
           saldo_stone_extrato: number | null
           saques_caixa: number | null
           status: string | null
+          taxa_divergente_qtd: number | null
+          vendas_stone_bruto: number | null
+          vendas_stone_liquido: number | null
+          vendas_stone_qtd: number | null
         }
         ComputedFields: never
         Relationships: []
@@ -1424,6 +1428,7 @@ export type Database = {
       importar_extrato_linhas: {
         Args: { p_arquivo_id: string; p_linhas: Json }
         Returns: {
+          atualizadas: number
           existentes: number
           novas: number
         }[]
@@ -1470,10 +1475,20 @@ export type Database = {
           total_taxas: number
         }[]
       }
+      saldo_estimado_stone: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          corte: string
+          liquido_vendas: number
+          saldo: number
+          transferencias: number
+        }[]
+      }
       salvar_fornecedor_com_apelidos: {
         Args: { p_apelidos: string[]; p_dados: Json; p_id: string }
         Returns: string
       }
+      stone_vendas_corte: { Args: Record<PropertyKey, never>; Returns: string }
       valor_busca: { Args: { p: string }; Returns: number }
       verificar_cron_token: { Args: { p_token: string }; Returns: boolean }
     }
