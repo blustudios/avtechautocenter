@@ -13,3 +13,6 @@
 - A platform record links to at most one statement line (unique ref_tipo+ref_id); N lines ↔ 1 record puts the record on the first line and extra lines self-reference with ref_tipo='extrato_linha'. Why: enforce "never link a record twice" in the database.
 - Day status is derived in vw_fechamento_resumo_dia; fechamentos_dia only stores closing, reopening and cash count. Why: one source of truth for the app and the AI reader.
 - Reconciliation never touches closed days (fechamentos_dia.status='fechado'): enforced in aplicar_conciliacao and in prepararReprocesso, whose links stay reserved. Why: a closed day is final.
+- Pure reconciliation code (regras, datas, match, reprocessar, Inter API mapping) lives in supabase/functions/_shared/conciliacao/ with relative .ts imports; src/lib re-exports it. Why: the browser and the inter-extrato edge function must run identical rules.
+- Inter statement lines on/after config_integracoes.inter_api_inicio come only from the API (chave_unica 'inter-api|<idTransacao>'); the CSV importer drops them. Why: never duplicate one bank movement from two sources.
+- The scheduled inter-extrato call authenticates with x-cron-token checked against the Vault secret inter_cron_token via verificar_cron_token (service role only). Why: no service key in SQL or the repo.
