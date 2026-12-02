@@ -1,3 +1,4 @@
+import { todaySP } from '@/lib/dates';
 // Helpers compartilhados para regras de pagamento.
 
 export const needsMaquininha = (tipo: string) =>
@@ -52,7 +53,7 @@ export function calcPaymentStatus(pagamentos: PagamentoLike[]): string {
   if (pagamentos.length === 0) return 'pendente';
   const allPago = pagamentos.every(p => p.pago);
   if (allPago) return 'pago';
-  const today = new Date().toISOString().split('T')[0];
+  const today = todaySP();
   const hasOverdue = pagamentos.some(p => !p.pago && p.data_pagamento && p.data_pagamento < today);
   if (hasOverdue) return 'em_atraso';
   const hasPago = pagamentos.some(p => p.pago);

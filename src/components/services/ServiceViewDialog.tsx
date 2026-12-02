@@ -1,3 +1,4 @@
+import { todaySP, resolveDataEncerramento } from '@/lib/dates';
 import { syncSaquesCusto } from '@/lib/financeiro/custoCaixa';
 import { useState, useEffect, useRef } from 'react';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -62,10 +63,14 @@ export function ServiceViewDialog({ serviceId, open, onClose, onEdit }: Props) {
   const handleStatusChange = async (newStatus: string) => {
     const oldStatus = service.status;
     const updates: any = { status: newStatus };
-    if (newStatus === 'orcamento') updates.data_orcamento = new Date().toISOString().split('T')[0];
-    if (newStatus === 'finalizado') updates.data_encerramento = new Date().toISOString().split('T')[0];
+    if (newStatus === 'orcamento') updates.data_orcamento = todaySP();
+    if (newStatus === 'finalizado' && !service.data_encerramento) {
+      const { data: pags } = await supabase.from('servicos_pagamentos').select('data_pagamento').eq('servico_id', serviceId);
+      updates.data_encerramento = resolveDataEncerramento(null, pags || []);
+    }
     await supabase.from('servicos').update(updates).eq('id', serviceId);
     await logHistory('status', oldStatus, newStatus);
+    if (updates.data_encerramento) await logHistory('data_encerramento', service.data_encerramento || null, updates.data_encerramento);
     toast.success(`Status alterado para ${statusLabels[newStatus]}`);
     setConfirmAction(null);
     onClose();

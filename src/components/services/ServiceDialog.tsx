@@ -1,3 +1,4 @@
+import { todaySP, resolveDataEncerramento } from '@/lib/dates';
 import { FormaPagamentoCustoSelect } from '@/components/financeiro/FormaPagamentoCustoSelect';
 import { syncSaquesCusto } from '@/lib/financeiro/custoCaixa';
 import { useState, useEffect, useMemo } from 'react';
@@ -63,9 +64,9 @@ export function ServiceDialog({ open, serviceId, defaultClienteCpf, initialStatu
     id: '',
     cliente_cpf: '',
     carro_placa: '',
-    data_entrada: new Date().toISOString().split('T')[0],
+    data_entrada: todaySP(),
     data_encerramento: '',
-    data_orcamento: new Date().toISOString().split('T')[0],
+    data_orcamento: todaySP(),
     status: initialStatus as string,
     status_pagamento: 'pendente',
     valor_total: '',
@@ -238,7 +239,7 @@ export function ServiceDialog({ open, serviceId, defaultClienteCpf, initialStatu
     if (pagamentos.length === 0) return 'pendente';
     const allPago = pagamentos.every(p => p.pago);
     if (allPago) return 'pago';
-    const today = new Date().toISOString().split('T')[0];
+    const today = todaySP();
     const hasOverdue = pagamentos.some(p => !p.pago && p.data_pagamento && p.data_pagamento < today);
     if (hasOverdue) return 'em_atraso';
     const hasPago = pagamentos.some(p => p.pago);
@@ -303,7 +304,7 @@ export function ServiceDialog({ open, serviceId, defaultClienteCpf, initialStatu
         id,
         cliente_cpf: form.cliente_cpf || null,
         carro_placa: form.carro_placa || null,
-        data_entrada: form.data_entrada || new Date().toISOString().split('T')[0],
+        data_entrada: form.data_entrada || todaySP(),
         data_encerramento: form.data_encerramento || null,
         data_orcamento: isOrcamento ? form.data_orcamento : (originalData?.data_orcamento || null),
         status: finalizeAfter ? 'finalizado' : form.status,
@@ -322,8 +323,8 @@ export function ServiceDialog({ open, serviceId, defaultClienteCpf, initialStatu
         carro_modelo: form.carro_modelo_livre || null,
       };
 
-      if (finalizeAfter) {
-        servicoData.data_encerramento = new Date().toISOString().split('T')[0];
+      if (servicoData.status === 'finalizado') {
+        servicoData.data_encerramento = resolveDataEncerramento(form.data_encerramento, pagamentos);
       }
 
       if (isEdit) {
@@ -333,6 +334,7 @@ export function ServiceDialog({ open, serviceId, defaultClienteCpf, initialStatu
           if (originalData.status !== servicoData.status) await logHistory(id, 'status', originalData.status, servicoData.status);
           if (String(originalData.valor_total) !== String(servicoData.valor_total)) await logHistory(id, 'valor_total', String(originalData.valor_total), String(servicoData.valor_total));
           if (originalData.data_entrada !== servicoData.data_entrada) await logHistory(id, 'data_entrada', originalData.data_entrada, servicoData.data_entrada);
+          if ((originalData.data_encerramento || null) !== (servicoData.data_encerramento || null)) await logHistory(id, 'data_encerramento', originalData.data_encerramento || null, servicoData.data_encerramento || null);
         }
         // Parallel deletes for itens, pagamentos, custos
         const [, , , pneusRes] = await Promise.all([
@@ -435,7 +437,7 @@ export function ServiceDialog({ open, serviceId, defaultClienteCpf, initialStatu
   };
 
   const handleExecuteService = async () => {
-    setForm(f => ({ ...f, status: 'em_progresso', data_entrada: f.data_entrada || new Date().toISOString().split('T')[0] }));
+    setForm(f => ({ ...f, status: 'em_progresso', data_entrada: f.data_entrada || todaySP() }));
     // Save with status change
     setLoading(true);
     try {
@@ -448,7 +450,7 @@ export function ServiceDialog({ open, serviceId, defaultClienteCpf, initialStatu
         id,
         cliente_cpf: form.cliente_cpf || null,
         carro_placa: form.carro_placa || null,
-        data_entrada: form.data_entrada || new Date().toISOString().split('T')[0],
+        data_entrada: form.data_entrada || todaySP(),
         data_encerramento: null,
         data_orcamento: form.data_orcamento || null,
         status: 'em_progresso',
@@ -468,6 +470,7 @@ export function ServiceDialog({ open, serviceId, defaultClienteCpf, initialStatu
       if (isEdit) {
         await supabase.from('servicos').update(servicoData).eq('id', id);
         await logHistory(id, 'status', 'orcamento', 'em_progresso');
+        if (originalData?.data_encerramento) await logHistory(id, 'data_encerramento', originalData.data_encerramento, null);
       } else {
         await supabase.from('servicos').insert(servicoData);
       }
@@ -650,6 +653,12 @@ export function ServiceDialog({ open, serviceId, defaultClienteCpf, initialStatu
                   <Input type="date" value={form.data_entrada} onChange={e => setForm({ ...form, data_entrada: e.target.value })} className="bg-card border-border" />
                 </div>
               )}
+              {form.status === 'finalizado' && (
+                <div>
+                  <Label>Data de Encerramento</Label>
+                  <Input type="date" value={form.data_encerramento} onChange={e => setForm({ ...form, data_encerramento: e.target.value })} className="bg-card border-border" />
+                </div>
+              )}
             </div>
           </div>
 
@@ -773,7 +782,7 @@ export function ServiceDialog({ open, serviceId, defaultClienteCpf, initialStatu
               {pagamentos.length === 0 ? (
                 <Button variant="ghost" size="sm" onClick={() => {
                   const valorAberto = Math.max(0, (parseFloat(form.valor_total) || 0)).toFixed(2);
-                  setPagamentos([{ tipo: 'A Definir', maquininha_id: '', bandeira_id: '', parcelas: '', valor: valorAberto, data_pagamento: new Date().toISOString().split('T')[0], pago: false }]);
+                  setPagamentos([{ tipo: 'A Definir', maquininha_id: '', bandeira_id: '', parcelas: '', valor: valorAberto, data_pagamento: todaySP(), pago: false }]);
                 }}>
                   <Plus className="w-4 h-4 mr-1" /> Adicionar Pagamento
                 </Button>
@@ -835,7 +844,7 @@ export function ServiceDialog({ open, serviceId, defaultClienteCpf, initialStatu
                   <Button variant="ghost" size="sm" onClick={() => {
                     const somaExistente = pagamentos.reduce((sum, pg) => sum + (parseFloat(pg.valor) || 0), 0);
                     const valorAberto = Math.max(0, (parseFloat(form.valor_total) || 0) - somaExistente).toFixed(2);
-                    setPagamentos([...pagamentos, { tipo: 'A Definir', maquininha_id: '', bandeira_id: '', parcelas: '', valor: valorAberto, data_pagamento: new Date().toISOString().split('T')[0], pago: false }]);
+                    setPagamentos([...pagamentos, { tipo: 'A Definir', maquininha_id: '', bandeira_id: '', parcelas: '', valor: valorAberto, data_pagamento: todaySP(), pago: false }]);
                   }}>
                     <Plus className="w-4 h-4 mr-1" /> Adicionar Pagamento
                   </Button>
