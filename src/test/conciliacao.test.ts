@@ -106,7 +106,7 @@ describe('rules', () => {
       linhas: [L({ id: 'o', descricao: 'QUALIBILDEN COMERCIO', valor: -395 })],
       apelidos: [{ fornecedor_id: 'F', apelido_normalizado: 'qualibilden' }],
       lancamentos: [
-        { id: 'outro', data: '2026-11-30', valor_realizado: 395, fornecedor_id: 'G' },
+        { id: 'outro', data: '2026-11-27', valor_realizado: 395, fornecedor_id: 'G' },
         { id: 'certo', data: '2026-11-26', valor_realizado: 395, fornecedor_id: 'F' },
         { id: 'fora', data: '2026-12-04', valor_realizado: 395, fornecedor_id: 'F' },
       ] }));

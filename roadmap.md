@@ -12,3 +12,8 @@
 - [x] Tela /fechamento: upload, calendário, resumo, pendências (Lançar, Vincular, Ignorar, Salvar apelido), fechar/reabrir, contagem do caixa.
 - [x] Aviso de dia fechado nos formulários de lançamento, pagamento e serviço.
 - [ ] Teste da tela com login e extratos reais — depende de uma sessão logada.
+
+# Correção — prioridade global da conciliação
+- [x] Priorizar matches exatos de custos, lançamentos e pagamentos em todo o intervalo; limitar somas de custos a linha−2 até linha.
+- [x] Testar regressões (113 testes passaram) e implantar regras compartilhadas em inter-extrato e extrato-email.
+- [x] Reprocessar 01–02/12/2026 pela rotina aplicar_conciliacao: −500@01/12 pendente; −350@02/12 vinculado ao custo de 350 da OS 2612C02, confirmado no banco.

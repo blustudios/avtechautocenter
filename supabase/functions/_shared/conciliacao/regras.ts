@@ -77,7 +77,7 @@ export function checarTaxa(vendas: LinhaC[], pagamentos: PagamentoC[]): Record<s
 }
 export const valorLiquido = (p: PagamentoC) => p.valor * (1 - (p.taxa_aplicada || 0) / 100);
 
-/** Pure reconciliation: applies rules a–g in order, never reusing a platform record (rule h). */
+/** Pure reconciliation: reserves all same-day exact 1:1 matches before relaxed/group rules; never reuses a record. */
 export function conciliar(e: EntradaConciliacao): { vinculos: VinculoC[]; linhas: LinhaResultado[] } {
   let seq = 0;
   const novoId = e.novoId ?? (() => globalThis.crypto?.randomUUID?.() ?? `g-${++seq}`);
@@ -105,6 +105,50 @@ export function conciliar(e: EntradaConciliacao): { vinculos: VinculoC[]; linhas
   const maisPerto = <T,>(arr: T[], data: (x: T) => string, alvo: string) =>
     [...arr].sort((a, b) => Math.abs(diffDias(data(a), alvo)) - Math.abs(diffDias(data(b), alvo)))[0];
   const pags = e.pagamentos.filter(p => p.data_pagamento);
+  const corte = e.corteStone ?? null;
+  const pixDe: [(l: LinhaC) => boolean, string, string][] = [
+    [l => isPixMaquina(l) && (!corte || l.data < corte), 'Pix Máquina', 'pix_maquininha'],
+    [l => isPixRecebidoInter(l) && !isAvTech(l), 'Pix CNPJ', 'pix_inter'],
+  ];
+  const saidas = () => e.linhas.filter(l => l.origem === 'inter' && l.valor < 0 && livre(l));
+  const janela = (linha: string, ref: string | null) => { if (!ref) return false; const d = diffDias(linha, ref); return d >= -3 && d <= 5; };
+  const escolherLanc = (l: LinhaC, valor: number, forn: string | null, exato = false) => {
+    const ok = e.lancamentos.filter(x => !usado('lancamento', x.id) && igual(x.valor_realizado, valor)
+      && (exato ? x.data === l.data : janela(l.data, x.data)));
+    const pref = forn ? ok.filter(x => x.fornecedor_id === forn) : [];
+    return maisPerto(pref.length ? pref : ok, x => x.data, l.data);
+  };
+
+  // Global exact pass across ALL dates and record types, before any grouping/date/value tolerance.
+  for (const l of e.linhas) {
+    if (l.origem !== 'stone_vendas' || l.valor <= 0 || !livre(l)) continue;
+    const p = pags.find(p => ehStone(p) && TIPOS_STONE.includes(p.tipo) && !usado('servico_pagamento', p.id)
+      && p.data_pagamento === l.data && igual(p.valor, l.valor) && vendaCompativel(l, p));
+    if (p) {
+      vincular([l], [{ tipo: 'servico_pagamento', id: p.id, valor: p.valor }], 'venda_stone');
+      const taxa = checarTaxa([l], [p]);
+      const resultado = res.get(l.id);
+      if (taxa && resultado) resultado.pendencia_info = { taxa_divergente: taxa };
+    }
+  }
+  for (const [filtro, tipo, regra] of pixDe) {
+    for (const l of e.linhas.filter(x => filtro(x) && livre(x))) {
+      const ok = pags.filter(p => p.tipo === tipo && !usado('servico_pagamento', p.id)
+        && p.data_pagamento === l.data && igual(p.valor, l.valor));
+      const p = ok.find(p => classeNome(p, nomePagador(l)) === 1) ?? ok.find(p => classeNome(p, nomePagador(l)) === 2);
+      if (p) vincular([l], [{ tipo: 'servico_pagamento', id: p.id, valor: p.valor }], regra);
+    }
+  }
+  for (const l of saidas()) {
+    const x = escolherLanc(l, -l.valor, res.get(l.id)?.fornecedor_id ?? null, true);
+    if (x) vincular([l], [{ tipo: 'lancamento', id: x.id, valor: x.valor_realizado }], 'lancamento');
+  }
+  for (const l of saidas()) {
+    const ok = e.custos.filter(c => !usado('servico_custo', c.id) && c.data_compra === l.data && igual(c.valor, -l.valor));
+    const forn = res.get(l.id)?.fornecedor_id;
+    const c = ok.find(c => forn && c.fornecedor_id === forn) ?? ok[0];
+    if (c) vincular([l], [{ tipo: 'servico_custo', id: c.id, valor: c.valor }], 'custo');
+  }
 
   // a. Internal transfer Stone Pix out ↔ Inter Pix in from Av Tech, same value and day.
   for (const s of e.linhas.filter(l => isTransferenciaStone(l) && livre(l) && (!e.corteStone || l.data < e.corteStone))) {
@@ -113,7 +157,6 @@ export function conciliar(e: EntradaConciliacao): { vinculos: VinculoC[]; linhas
   }
 
   // a2. From the Stone cut-over there is no Stone statement: Inter Pix in from the company itself is an internal transfer on its own.
-  const corte = e.corteStone ?? null;
   for (const i of e.linhas.filter(l => corte && l.data >= corte && livre(l) && isPixRecebidoInter(l) && isAvTech(l))) {
     const grupo = novoId(); usar('extrato_linha', i.id);
     vinculos.push({ grupo, extrato_linha_id: i.id, ref_tipo: 'extrato_linha', ref_id: i.id, valor: r2(i.valor), regra: 'transferencia_interna' });
@@ -166,9 +209,7 @@ export function conciliar(e: EntradaConciliacao): { vinculos: VinculoC[]; linhas
   }
 
   // b/d. Pix ↔ payment of the given type, same value, ±1 day. Payer name must match the client, or the OS has no client.
-  const pixDe: [(l: LinhaC) => boolean, string][] = [];
   const regraPix = (filtro: (l: LinhaC) => boolean, tipo: string, regra: string) => {
-    pixDe.push([filtro, tipo]);
     for (const l of e.linhas.filter(x => filtro(x) && livre(x))) {
       const ok = pags.filter(p => p.tipo === tipo && !usado('servico_pagamento', p.id) && igual(p.valor, l.valor) && Math.abs(diffDias(p.data_pagamento!, l.data)) <= 1);
       const auto = ok.filter(p => classeNome(p, nomePagador(l)) === 1);
@@ -176,7 +217,7 @@ export function conciliar(e: EntradaConciliacao): { vinculos: VinculoC[]; linhas
       if (pool.length) { const p = maisPerto(pool, x => x.data_pagamento!, l.data); vincular([l], [{ tipo: 'servico_pagamento', id: p.id, valor: p.valor }], regra); }
     }
   };
-  regraPix(l => isPixMaquina(l) && (!corte || l.data < corte), 'Pix Máquina', 'pix_maquininha');
+  regraPix(...pixDe[0]);
 
   // c. Cards: Stone settlement lines of day D ↔ card payments whose next business day is D (net of fees).
   const cartoesPorDia = new Map<string, LinhaC[]>();
@@ -194,7 +235,7 @@ export function conciliar(e: EntradaConciliacao): { vinculos: VinculoC[]; linhas
     }
   }
 
-  regraPix(l => isPixRecebidoInter(l) && !isAvTech(l), 'Pix CNPJ', 'pix_inter');
+  regraPix(...pixDe[1]);
 
   // d2. 1 Pix ↔ 2–5 payments of the payer's client in [data−3, data+1]; exactly one combination auto-links.
   const candPix = (l: LinhaC, tipo: string) => pags.filter(p => p.tipo === tipo && !usado('servico_pagamento', p.id) && p.valor > 0 &&
@@ -235,28 +276,29 @@ export function conciliar(e: EntradaConciliacao): { vinculos: VinculoC[]; linhas
   }
 
   // e. Inter outflow ↔ expense entry, same value, −3/+5 days; prefer the alias supplier, then closest date.
-  const janela = (linha: string, ref: string | null) => { if (!ref) return false; const d = diffDias(linha, ref); return d >= -3 && d <= 5; };
-  const saidas = () => e.linhas.filter(l => l.origem === 'inter' && l.valor < 0 && livre(l));
-  const escolherLanc = (l: LinhaC, valor: number, forn: string | null) => {
-    const ok = e.lancamentos.filter(x => !usado('lancamento', x.id) && igual(x.valor_realizado, valor) && janela(l.data, x.data));
-    const pref = forn ? ok.filter(x => x.fornecedor_id === forn) : [];
-    return pref.length ? maisPerto(pref, x => x.data, l.data) : ok.length ? maisPerto(ok, x => x.data, l.data) : undefined;
-  };
   for (const l of saidas()) {
     const forn = res.get(l.id)!.fornecedor_id;
     const x = escolherLanc(l, -l.valor, forn);
     if (x) vincular([l], [{ tipo: 'lancamento', id: x.id, valor: x.valor_realizado }], 'lancamento');
   }
 
-  // f. Inter outflow ↔ one service cost, or 2–4 costs of the alias supplier, in the same window.
+  // f. Remaining single costs with date tolerance, across all dates before cost sums.
   for (const l of saidas()) {
     const alvo = cents(-l.valor);
     const disp = e.custos.filter(c => !usado('servico_custo', c.id) && janela(l.data, c.data_compra));
     const um = disp.filter(c => cents(c.valor) === alvo);
-    if (um.length) { const c = maisPerto(um, x => x.data_compra!, l.data); vincular([l], [{ tipo: 'servico_custo', id: c.id, valor: c.valor }], 'custo'); continue; }
-    const forn = res.get(l.id)!.fornecedor_id;
+    if (um.length) { const c = maisPerto(um, x => x.data_compra ?? l.data, l.data); vincular([l], [{ tipo: 'servico_custo', id: c.id, valor: c.valor }], 'custo'); }
+  }
+  // f. Sums only use remaining costs purchased in [statement day−2, statement day].
+  for (const l of saidas()) {
+    const alvo = cents(-l.valor);
+    const forn = res.get(l.id)?.fornecedor_id;
     if (!forn) continue;
-    const doForn = disp.filter(c => c.fornecedor_id === forn).slice(0, 20);
+    const doForn = e.custos.filter(c => {
+      if (!c.data_compra || usado('servico_custo', c.id) || c.fornecedor_id !== forn) return false;
+      const d = diffDias(c.data_compra, l.data);
+      return d >= -2 && d <= 0;
+    }).slice(0, 20);
     const combo = acharCombinacao(doForn.map(c => cents(c.valor)), alvo, 2, 4);
     if (combo) vincular([l], combo.map(i => ({ tipo: 'servico_custo' as const, id: doForn[i].id, valor: doForn[i].valor })), 'custo_soma');
   }
