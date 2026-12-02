@@ -1,0 +1,1 @@
+DROP FUNCTION IF EXISTS public.saldo_estimado_stone();

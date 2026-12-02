@@ -1475,15 +1475,6 @@ export type Database = {
           total_taxas: number
         }[]
       }
-      saldo_estimado_stone: {
-        Args: Record<PropertyKey, never>
-        Returns: {
-          corte: string
-          liquido_vendas: number
-          saldo: number
-          transferencias: number
-        }[]
-      }
       salvar_fornecedor_com_apelidos: {
         Args: { p_apelidos: string[]; p_dados: Json; p_id: string }
         Returns: string
