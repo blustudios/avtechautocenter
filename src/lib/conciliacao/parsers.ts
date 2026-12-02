@@ -15,7 +15,17 @@ export interface LinhaExtratoParsed {
   /** Higher = later inside the file (files list newest first). */
   ordem: number;
 }
-export interface ExtratoParsed { origem: OrigemExtrato; linhas: LinhaExtratoParsed[]; periodoInicio: string; periodoFim: string; }
+export interface ExtratoParsed { origem: OrigemExtrato; linhas: LinhaExtratoParsed[]; periodoInicio: string; periodoFim: string;
+  /** Stone only: rows skipped by failure status, and imported rows with an unrecognized status. */
+  situacoesIgnoradas?: Record<string, number>; situacoesDesconhecidas?: Record<string, number>; }
+
+const semAcento = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+const SIT_OK = new Set(['', 'finished', 'recebida', 'recebido', 'enviado', 'enviada', 'concluida', 'concluido', 'pago', 'paga']);
+const SIT_FALHA = new Set(['failed', 'canceled', 'cancelled', 'cancelada', 'cancelado', 'estornada', 'estornado', 'recusada', 'recusado', 'rejeitada', 'rejeitado', 'pendente', 'processando', 'pending', 'processing', 'refused', 'rejected', 'reversed']);
+export function classificarSituacaoStone(sit: string): 'ok' | 'falha' | 'desconhecida' {
+  const n = semAcento(sit);
+  return SIT_OK.has(n) ? 'ok' : SIT_FALHA.has(n) ? 'falha' : 'desconhecida';
+}
 
 /** "R$ 1.234,56", "-8.332,35", "Grátis" → number */
 export function numeroBR(s: string | undefined | null): number {
@@ -83,9 +93,12 @@ export function parseStone(texto: string): ExtratoParsed {
     iDest = col('destino'), iOrig = col('origem'), iDesc = col('descrição');
   const dados = rows.slice(h + 1).map(r => splitCSV(r)).filter(c => c.length > 6 && /\d{2}\/\d{2}\/\d{4}/.test(c[iData] ?? ''));
   const linhas: LinhaExtratoParsed[] = [];
+  const situacoesIgnoradas: Record<string, number> = {}, situacoesDesconhecidas: Record<string, number> = {};
   dados.forEach((c, i) => {
-    const sit = limpa(c[iSit]).toUpperCase();
-    if (sit && sit !== 'FINISHED') return;
+    const sit = iSit >= 0 ? limpa(c[iSit]) : '';
+    const cls = classificarSituacaoStone(sit);
+    if (cls === 'falha') { situacoesIgnoradas[sit] = (situacoesIgnoradas[sit] ?? 0) + 1; return; }
+    if (cls === 'desconhecida') situacoesDesconhecidas[sit] = (situacoesDesconhecidas[sit] ?? 0) + 1;
     const [d, hm] = limpa(c[iData]).split(' ');
     const data = brParaISO(d);
     const movimento = limpa(c[iMov]);
@@ -101,7 +114,7 @@ export function parseStone(texto: string): ExtratoParsed {
       chave_unica: `stone|${data}|${hora ?? ''}|${tipo}|${valor.toFixed(2)}`,
     });
   });
-  return { origem: 'stone', linhas, ...periodo(linhas) };
+  return { origem: 'stone', linhas, ...periodo(linhas), situacoesIgnoradas, situacoesDesconhecidas };
 }
 
 export function parseExtrato(texto: string): ExtratoParsed {

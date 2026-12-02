@@ -23,7 +23,10 @@ export async function lerTexto(file: File): Promise<string> {
   return utf.includes('\uFFFD') ? new TextDecoder('windows-1252').decode(buf) : utf;
 }
 
-export interface ResultadoImportacao { origem: string; nome: string; novas: number; existentes: number; inicio: string; fim: string; }
+export interface ResultadoImportacao { origem: string; nome: string; novas: number; existentes: number; inicio: string; fim: string; situacoesIgnoradas: Record<string, number>; situacoesDesconhecidas: Record<string, number>; }
+
+/** Cost value for matching = unit value × quantity (servicos_custos stores unit value). */
+export const valorCusto = (c: { valor: number | string; quantidade?: number | string | null }) => Math.round(Number(c.valor) * Number(c.quantidade ?? 1) * 100) / 100;
 
 export async function importarExtrato(file: File): Promise<ResultadoImportacao> {
   const parsed = parseExtrato(await lerTexto(file));
@@ -41,7 +44,7 @@ export async function importarExtrato(file: File): Promise<ResultadoImportacao> 
   const { data: r, error: e2 } = await supabase.rpc('importar_extrato_linhas', { p_arquivo_id: arq.id, p_linhas: linhas as never });
   if (e2) throw e2;
   const row = (r as { novas: number; existentes: number }[])[0];
-  return { origem: parsed.origem, nome: file.name, novas: row?.novas ?? 0, existentes: row?.existentes ?? 0, inicio: parsed.periodoInicio, fim: parsed.periodoFim };
+  return { origem: parsed.origem, nome: file.name, novas: row?.novas ?? 0, existentes: row?.existentes ?? 0, inicio: parsed.periodoInicio, fim: parsed.periodoFim, situacoesIgnoradas: parsed.situacoesIgnoradas ?? {}, situacoesDesconhecidas: parsed.situacoesDesconhecidas ?? {} };
 }
 
 export interface VinculoExistente { ref_tipo: string; ref_id: string; criado_por: string; extrato_linha_id: string | null; extrato_linhas?: { data: string } | null }
@@ -76,7 +79,7 @@ export async function reprocessar(inicio: string, fim: string): Promise<{ concil
     todas<any>((a, b) => supabase.from('conciliacao_vinculos').select('ref_tipo, ref_id, criado_por, extrato_linha_id, extrato_linhas(data)').order('id').range(a, b)),
     todas<any>((a, b) => supabase.from('servicos_pagamentos').select('id, tipo, valor, taxa_aplicada, data_pagamento').eq('pago', true).gte('data_pagamento', addDias(ini, -7)).lte('data_pagamento', end).order('id').range(a, b)),
     todas<any>((a, b) => supabase.from('financeiro_lancamentos').select('id, data, valor_realizado, fornecedor_id, financeiro_origens(nome)').eq('tipo', 'saida').gt('valor_realizado', 0).gte('data', ini).lte('data', end).order('id').range(a, b)),
-    todas<any>((a, b) => supabase.from('servicos_custos').select('id, valor, data_compra, fornecedor_id, forma_pagamento').neq('forma_pagamento', 'Dinheiro').gte('data_compra', ini).lte('data_compra', end).order('id').range(a, b)),
+    todas<any>((a, b) => supabase.from('servicos_custos').select('id, valor, quantidade, data_compra, fornecedor_id, forma_pagamento').neq('forma_pagamento', 'Dinheiro').gte('data_compra', ini).lte('data_compra', end).order('id').range(a, b)),
     buscarApelidos(),
     todas<any>((a, b) => supabase.from('feriados').select('data').order('data').range(a, b)),
   ]);
@@ -86,7 +89,7 @@ export async function reprocessar(inicio: string, fim: string): Promise<{ concil
     linhas, apelidos, usados, feriados: new Set(feriados.map((f: any) => f.data)),
     pagamentos: pagamentos.map(p => ({ ...p, valor: Number(p.valor), taxa_aplicada: Number(p.taxa_aplicada) })),
     lancamentos: lancamentos.filter(l => l.financeiro_origens?.nome !== 'Dinheiro').map(l => ({ id: l.id, data: l.data, valor_realizado: Number(l.valor_realizado), fornecedor_id: l.fornecedor_id })),
-    custos: custos.map(c => ({ id: c.id, valor: Number(c.valor), data_compra: c.data_compra, fornecedor_id: c.fornecedor_id })),
+    custos: custos.map(c => ({ id: c.id, valor: valorCusto(c), data_compra: c.data_compra, fornecedor_id: c.fornecedor_id })),
   });
   const { error } = await supabase.rpc('aplicar_conciliacao', { p_data_inicio: inicio, p_data_fim: fim, p_linhas: r.linhas as never, p_vinculos: r.vinculos as never });
   if (error) throw error;

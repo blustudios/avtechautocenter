@@ -2,6 +2,10 @@ import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Upload, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
+const fmtSit = (m: Record<string, number> | undefined, rot: string) => {
+  const e = Object.entries(m ?? {}); if (!e.length) return '';
+  return ` · ${e.reduce((a, [, n]) => a + n, 0)} linhas ${rot}: ${e.map(([k, n]) => `${k || '(vazio)'} (${n})`).join(', ')}`;
+};
 import { importarExtrato, reprocessar, type ResultadoImportacao } from '@/lib/conciliacao/servico';
 
 export function UploadExtratos() {
@@ -44,7 +48,7 @@ export function UploadExtratos() {
     </button>
     <input ref={input} type="file" accept=".csv,text/csv" multiple hidden aria-label="Arquivos de extrato" onChange={e => enviar(Array.from(e.target.files || []))} />
     {resultados.length > 0 && <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
-      {resultados.map(r => <li key={r.nome}>{r.nome}: <span className="text-foreground">{r.novas} novas</span>, {r.existentes} já existiam</li>)}
+      {resultados.map(r => <li key={r.nome}>{r.nome}: <span className="text-foreground">{r.novas} novas</span>, {r.existentes} já existiam{fmtSit(r.situacoesIgnoradas, 'ignoradas')}{fmtSit(r.situacoesDesconhecidas, 'com situação desconhecida (importadas)')}</li>)}
     </ul>}
   </div>;
 }
