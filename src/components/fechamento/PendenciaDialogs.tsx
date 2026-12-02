@@ -13,7 +13,7 @@ import { buscarFornecedores, type FornecedorCadastro } from '@/hooks/useForneced
 import { encontrarConflitoApelido } from '@/lib/fornecedores/match';
 import { formatCurrency } from '@/lib/format';
 import { addDias } from '@/lib/conciliacao/datas';
-import { vincularManual } from '@/lib/conciliacao/servico';
+import { vincularManual, valorCusto } from '@/lib/conciliacao/servico';
 import type { Pendencia } from '@/hooks/useFechamento';
 
 const br = (d: string | null) => d ? d.split('-').reverse().join('/') : '—';
@@ -45,13 +45,14 @@ export function VincularDialog({ p, onClose }: { p: Pendencia | null; onClose: (
         const [pg, lc, cu] = await Promise.all([
           faixa(supabase.from('servicos_pagamentos').select('id, tipo, valor, data_pagamento, servico_id').eq('pago', true).gte('data_pagamento', ini).lte('data_pagamento', fim) as any, 'valor').limit(50),
           faixa(supabase.from('financeiro_lancamentos').select('id, data, descricao, valor_realizado').eq('tipo', 'saida').gte('data', ini).lte('data', fim) as any, 'valor_realizado').limit(50),
-          faixa(supabase.from('servicos_custos').select('id, item, valor, data_compra, servico_id').gte('data_compra', ini).lte('data_compra', fim) as any, 'valor').limit(50),
+          supabase.from('servicos_custos').select('id, item, valor, quantidade, data_compra, servico_id').gte('data_compra', ini).lte('data_compra', fim).limit(1000),
         ]);
         for (const r of [pg, lc, cu]) if (r.error) throw r.error;
         out = [
           ...(pg.data || []).map((x: any) => ({ ref_tipo: 'servico_pagamento', ref_id: x.id, data: x.data_pagamento, descricao: `${x.tipo} · OS ${x.servico_id}`, valor: Number(x.valor) })),
           ...(lc.data || []).map((x: any) => ({ ref_tipo: 'lancamento', ref_id: x.id, data: x.data, descricao: x.descricao, valor: Number(x.valor_realizado) })),
-          ...(cu.data || []).map((x: any) => ({ ref_tipo: 'servico_custo', ref_id: x.id, data: x.data_compra, descricao: `${x.item} · OS ${x.servico_id}`, valor: Number(x.valor) })),
+          ...(cu.data || []).map((x: any) => ({ ref_tipo: 'servico_custo', ref_id: x.id, data: x.data_compra, descricao: `${x.item}${Number(x.quantidade) !== 1 ? ` (${x.quantidade}×)` : ''} · OS ${x.servico_id}`, valor: valorCusto(x) }))
+            .filter((c: Candidato) => v <= 0 || Math.abs(c.valor - v) < 0.005).slice(0, 50),
         ];
       } else {
         let q: any = supabase.from('extrato_linhas').select('id, origem, data, movimento, descricao, valor').eq('status', 'pendente').gte('data', ini).lte('data', fim);
