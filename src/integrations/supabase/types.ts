@@ -328,6 +328,7 @@ export type Database = {
           created_at: string
           data: string
           descricao: string
+          fornecedor_id: string | null
           id: string
           is_auto: boolean
           mes_referencia: string
@@ -348,6 +349,7 @@ export type Database = {
           created_at?: string
           data: string
           descricao: string
+          fornecedor_id?: string | null
           id?: string
           is_auto?: boolean
           mes_referencia: string
@@ -367,6 +369,7 @@ export type Database = {
           created_at?: string
           data?: string
           descricao?: string
+          fornecedor_id?: string | null
           id?: string
           is_auto?: boolean
           mes_referencia?: string
@@ -387,6 +390,13 @@ export type Database = {
             columns: ["categoria_id"]
             isOneToOne: false
             referencedRelation: "financeiro_categorias"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "financeiro_lancamentos_fornecedor_id_fkey"
+            columns: ["fornecedor_id"]
+            isOneToOne: false
+            referencedRelation: "fornecedores"
             referencedColumns: ["id"]
           },
           {
@@ -438,6 +448,7 @@ export type Database = {
           created_at: string
           data_fim: string
           data_inicio: string
+          fornecedor_id: string | null
           frequencia: string
           id: string
         }
@@ -446,6 +457,7 @@ export type Database = {
           created_at?: string
           data_fim: string
           data_inicio: string
+          fornecedor_id?: string | null
           frequencia: string
           id?: string
         }
@@ -453,41 +465,113 @@ export type Database = {
           created_at?: string
           data_fim?: string
           data_inicio?: string
+          fornecedor_id?: string | null
           frequencia?: string
           id?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "financeiro_recorrencias_fornecedor_id_fkey"
+            columns: ["fornecedor_id"]
+            isOneToOne: false
+            referencedRelation: "fornecedores"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      fornecedor_apelidos: {
+        Row: {
+          apelido: string
+          apelido_normalizado: string
+          created_at: string
+          fornecedor_id: string
+          id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          apelido: string
+          apelido_normalizado: string
+          created_at?: string
+          fornecedor_id: string
+          id?: string
+          updated_at?: string
+        }
+        Update: {
+          apelido?: string
+          apelido_normalizado?: string
+          created_at?: string
+          fornecedor_id?: string
+          id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fornecedor_apelidos_fornecedor_id_fkey"
+            columns: ["fornecedor_id"]
+            isOneToOne: false
+            referencedRelation: "fornecedores"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       fornecedores: {
         Row: {
+          ativo: boolean
+          categoria_padrao_id: string | null
           created_at: string
           endereco: string | null
           id: string
           identificacao_extrato: string | null
           itens_fornecidos: string | null
           nome: string
+          origem_padrao_id: string | null
           telefone: string | null
+          tipo: string
         }
         ComputedFields: never
         Insert: {
+          ativo?: boolean
+          categoria_padrao_id?: string | null
           created_at?: string
           endereco?: string | null
           id?: string
           identificacao_extrato?: string | null
           itens_fornecidos?: string | null
           nome: string
+          origem_padrao_id?: string | null
           telefone?: string | null
+          tipo?: string
         }
         Update: {
+          ativo?: boolean
+          categoria_padrao_id?: string | null
           created_at?: string
           endereco?: string | null
           id?: string
           identificacao_extrato?: string | null
           itens_fornecidos?: string | null
           nome?: string
+          origem_padrao_id?: string | null
           telefone?: string | null
+          tipo?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "fornecedores_categoria_padrao_id_fkey"
+            columns: ["categoria_padrao_id"]
+            isOneToOne: false
+            referencedRelation: "financeiro_categorias"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fornecedores_origem_padrao_id_fkey"
+            columns: ["origem_padrao_id"]
+            isOneToOne: false
+            referencedRelation: "financeiro_origens"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       maquininhas: {
         Row: {
@@ -958,6 +1042,7 @@ export type Database = {
     Functions: {
       generate_service_id: { Args: Record<PropertyKey, never>; Returns: string }
       is_staff: { Args: { _user_id: string }; Returns: boolean }
+      normalizar_texto: { Args: { "": string }; Returns: string }
       relatorio_custos_resumo: {
         Args: {
           p_data_from?: string
@@ -992,6 +1077,10 @@ export type Database = {
           total_servicos: number
           total_taxas: number
         }[]
+      }
+      salvar_fornecedor_com_apelidos: {
+        Args: { p_apelidos: string[]; p_dados: Json; p_id: string }
+        Returns: string
       }
     }
     Enums: {
