@@ -11,6 +11,7 @@ import Servicos from "@/pages/Servicos";
 import Clientes from "@/pages/Clientes";
 import Fornecedores from "@/pages/Fornecedores";
 import Estoque from "@/pages/Estoque";
+import Fechamento from "./pages/Fechamento";
 import Dashboard from "@/pages/Dashboard";
 import Relatorios from "@/pages/Relatorios";
 import RelatorioCustos from "@/pages/relatorios/Custos";
@@ -49,6 +50,7 @@ function ProtectedRoutes() {
         <Route path="/estoque" element={<Estoque />} />
         <Route path="/financeiro" element={<Financeiro />} />
         <Route path="/financeiro/recorrencias" element={<MonthProvider><FinanceiroRecorrencias /></MonthProvider>} />
+        <Route path="/fechamento" element={<MonthProvider><Fechamento /></MonthProvider>} />
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/relatorios" element={<Relatorios />} />
         <Route path="/relatorios/custos" element={<RelatorioCustos />} />

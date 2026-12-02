@@ -4,6 +4,7 @@ import { syncSaquesCusto } from '@/lib/financeiro/custoCaixa';
 import { useState, useEffect, useMemo } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { DiaFechadoAviso } from '@/components/fechamento/DiaFechadoAviso';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -576,6 +577,7 @@ export function ServiceDialog({ open, serviceId, defaultClienteCpf, initialStatu
         </DialogHeader>
 
         <div className="space-y-5">
+          <DiaFechadoAviso datas={[...pagamentos.map(p => p.data_pagamento), ...custos.map(c => c.data_compra)]} />
           {/* Section: Informações Gerais */}
           <div className="border border-border rounded-lg p-4 space-y-4">
             <SectionTitle icon={Info} title="Informações Gerais" extra={<StatusBadge status={form.status} />} />

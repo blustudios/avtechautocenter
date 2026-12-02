@@ -1,4 +1,4 @@
-import { Wrench, Home, Users, Truck, Package, BarChart3, Settings, LogOut, FileBarChart, Wallet } from 'lucide-react';
+import { Wrench, Home, Users, Truck, Package, BarChart3, Settings, LogOut, FileBarChart, Wallet, CalendarCheck } from 'lucide-react';
 import { NavLink } from '@/components/NavLink';
 import { useAuth } from '@/hooks/useAuth';
 import {
@@ -19,6 +19,7 @@ const items = [
   { title: 'Fornecedores e Favorecidos', url: '/fornecedores', icon: Truck },
   { title: 'Estoque', url: '/estoque', icon: Package },
   { title: 'Financeiro', url: '/financeiro', icon: Wallet },
+  { title: 'Fechamento', url: '/fechamento', icon: CalendarCheck },
   { title: 'Dashboard', url: '/dashboard', icon: BarChart3 },
   { title: 'Relatórios', url: '/relatorios', icon: FileBarChart },
   { title: 'Configurações', url: '/configuracoes', icon: Settings },

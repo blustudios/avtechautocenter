@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { DiaFechadoAviso } from '@/components/fechamento/DiaFechadoAviso';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
@@ -62,6 +63,7 @@ export function PagarLancamentoDialog({ lancamento, onOpenChange }: Props) {
         </DialogHeader>
         {lancamento && <p className="text-sm text-muted-foreground truncate">{lancamento.descricao}</p>}
         <div className="space-y-3">
+          <DiaFechadoAviso datas={[data]} />
           <div>
             <Label>Data de pagamento</Label>
             <Input type="date" value={data} onChange={e => setData(e.target.value)} className="bg-card border-border" />

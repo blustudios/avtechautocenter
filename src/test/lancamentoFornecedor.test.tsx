@@ -13,6 +13,7 @@ vi.mock('@/integrations/supabase/client', () => ({ supabase: { from: (table: str
 vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ invalidateQueries: mocks.invalidate }) }));
 vi.mock('@/contexts/MonthContext', () => ({ useMonth: () => ({ month: mocks.month }) }));
 vi.mock('@/hooks/financeiro/useFinanceiroData', () => ({ useCategorias: () => ({ data: [] }), useOrigens: () => ({ data: [] }) }));
+vi.mock('@/components/fechamento/DiaFechadoAviso', () => ({ DiaFechadoAviso: () => null }));
 vi.mock('@/components/fornecedores/FornecedorCadastroDialog', () => ({ FornecedorCadastroDialog: () => null }));
 vi.mock('@/components/fornecedores/FavorecidoCombobox', () => ({ FavorecidoCombobox: ({ onSelect }: { onSelect: (f: unknown) => void }) => <button onClick={() => onSelect({ id: 'fav-1', nome: 'Ceará Baterias', categoria_padrao_id: 'cat-1', origem_padrao_id: 'orig-1' })}>Escolher favorecido</button> }));
 const base: Lancamento = { id: 'l-1', tipo: 'saida', descricao: 'Saída antiga', data: '2026-12-02', categoria_id: null, origem_id: null, valor_previsto: 100, valor_realizado: 0, status_pagamento: 'a_pagar', recorrencia_id: null, is_auto: false, mes_referencia: '2026-12-01' };
@@ -61,5 +62,10 @@ describe('Vínculo do fornecedor nas saídas', () => {
     if (!input) throw new Error('Campo de valor ausente');
     for (const key of ['1', '0', '0']) fireEvent.keyDown(input, { key });
     await save(); expect(rows()[0]).toMatchObject({ fornecedor_id: 'fav-1', valor_previsto: 1 });
+  });
+  it('saída simples informa o id criado (usado para vincular ao extrato)', async () => {
+    const onSaved = vi.fn();
+    render(<LancamentoSaidaDialog open onOpenChange={() => {}} onSaved={onSaved} />); select(); await save();
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith('rec-1'));
   });
 });

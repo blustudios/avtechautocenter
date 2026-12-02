@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { todaySP } from '@/lib/dates';
 import { FavorecidoCombobox } from '@/components/fornecedores/FavorecidoCombobox';
 import { FornecedorCadastroDialog } from '@/components/fornecedores/FornecedorCadastroDialog';
+import { DiaFechadoAviso } from '@/components/fechamento/DiaFechadoAviso';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -27,9 +28,11 @@ interface Props {
   onOpenChange: (v: boolean) => void;
   edit?: Lancamento | null;
   initial?: Lancamento | null;
+  /** Called with the new row id after a simple (non-recurring, non-split) save. */
+  onSaved?: (id: string) => void;
 }
 
-export function LancamentoSaidaDialog({ open, onOpenChange, edit, initial }: Props) {
+export function LancamentoSaidaDialog({ open, onOpenChange, edit, initial, onSaved }: Props) {
   const qc = useQueryClient();
   const { month } = useMonth();
   const { data: categorias } = useCategorias();
@@ -186,16 +189,17 @@ export function LancamentoSaidaDialog({ open, onOpenChange, edit, initial }: Pro
 
 
   const saveSimple = async () => {
-    const { error } = await supabase.from('financeiro_lancamentos').insert({
+    const { data: created, error } = await supabase.from('financeiro_lancamentos').insert({
       ...buildBase(),
       data,
       valor_previsto: parseFloat(valorPrevisto) || 0,
       valor_realizado: parseFloat(valorRealizado) || 0,
       status_pagamento: status,
       mes_referencia: format(startOfMonth(parseISO(data)), 'yyyy-MM-dd'),
-    });
+    }).select('id').single();
     if (error) throw error;
     toast.success('Saída registrada');
+    if (created) onSaved?.(created.id);
   };
 
   const saveRecorrente = async () => {
@@ -374,6 +378,7 @@ export function LancamentoSaidaDialog({ open, onOpenChange, edit, initial }: Pro
             <DialogTitle>{edit ? 'Editar Saída' : 'Nova Saída'}</DialogTitle>
           </DialogHeader>
           <div className="space-y-3">
+            <DiaFechadoAviso datas={faturado ? faturas.map(f => f.data) : [data]} />
             <p className="text-xs text-muted-foreground bg-muted/40 border border-border rounded p-2">
               Custos já lançados dentro de um Serviço não devem ser cadastrados aqui — eles entram automaticamente na linha "Custos de Serviço".
             </p>

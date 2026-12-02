@@ -105,6 +105,54 @@ export type Database = {
         }
         Relationships: []
       }
+      conciliacao_vinculos: {
+        Row: {
+          created_at: string
+          criado_por: string
+          extrato_linha_id: string | null
+          grupo: string
+          id: string
+          motivo: string | null
+          ref_id: string
+          ref_tipo: string
+          regra: string
+          valor: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          criado_por?: string
+          extrato_linha_id?: string | null
+          grupo?: string
+          id?: string
+          motivo?: string | null
+          ref_id: string
+          ref_tipo: string
+          regra: string
+          valor?: number
+        }
+        Update: {
+          created_at?: string
+          criado_por?: string
+          extrato_linha_id?: string | null
+          grupo?: string
+          id?: string
+          motivo?: string | null
+          ref_id?: string
+          ref_tipo?: string
+          regra?: string
+          valor?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "conciliacao_vinculos_extrato_linha_id_fkey"
+            columns: ["extrato_linha_id"]
+            isOneToOne: false
+            referencedRelation: "extrato_linhas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       configuracoes_app: {
         Row: {
           chave: string
@@ -220,6 +268,205 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      extrato_linhas: {
+        Row: {
+          arquivo_id: string | null
+          chave_unica: string
+          contraparte: string | null
+          created_at: string
+          data: string
+          descricao: string
+          fornecedor_id: string | null
+          hora: string | null
+          id: string
+          motivo_ignorado: string | null
+          movimento: string
+          ordem: number
+          origem: string
+          pendencia_info: Json | null
+          regra_aplicada: string | null
+          regra_quase: string | null
+          saldo: number | null
+          status: string
+          tarifa: number
+          valor: number
+        }
+        ComputedFields: never
+        Insert: {
+          arquivo_id?: string | null
+          chave_unica: string
+          contraparte?: string | null
+          created_at?: string
+          data: string
+          descricao?: string
+          fornecedor_id?: string | null
+          hora?: string | null
+          id?: string
+          motivo_ignorado?: string | null
+          movimento?: string
+          ordem?: number
+          origem: string
+          pendencia_info?: Json | null
+          regra_aplicada?: string | null
+          regra_quase?: string | null
+          saldo?: number | null
+          status?: string
+          tarifa?: number
+          valor: number
+        }
+        Update: {
+          arquivo_id?: string | null
+          chave_unica?: string
+          contraparte?: string | null
+          created_at?: string
+          data?: string
+          descricao?: string
+          fornecedor_id?: string | null
+          hora?: string | null
+          id?: string
+          motivo_ignorado?: string | null
+          movimento?: string
+          ordem?: number
+          origem?: string
+          pendencia_info?: Json | null
+          regra_aplicada?: string | null
+          regra_quase?: string | null
+          saldo?: number | null
+          status?: string
+          tarifa?: number
+          valor?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "extrato_linhas_arquivo_id_fkey"
+            columns: ["arquivo_id"]
+            isOneToOne: false
+            referencedRelation: "extratos_arquivos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "extrato_linhas_fornecedor_id_fkey"
+            columns: ["fornecedor_id"]
+            isOneToOne: false
+            referencedRelation: "fornecedores"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      extratos_arquivos: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          linhas_novas: number
+          linhas_total: number
+          nome_original: string
+          origem: string
+          periodo_fim: string
+          periodo_inicio: string
+          storage_path: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          linhas_novas?: number
+          linhas_total?: number
+          nome_original: string
+          origem: string
+          periodo_fim: string
+          periodo_inicio: string
+          storage_path: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          linhas_novas?: number
+          linhas_total?: number
+          nome_original?: string
+          origem?: string
+          periodo_fim?: string
+          periodo_inicio?: string
+          storage_path?: string
+        }
+        Relationships: []
+      }
+      fechamentos_dia: {
+        Row: {
+          contagem_dinheiro: number | null
+          contagem_em: string | null
+          created_at: string
+          data: string
+          diferenca_dinheiro: number | null
+          fechado_em: string | null
+          fechado_por: string | null
+          motivo_reabertura: string | null
+          observacoes: string | null
+          pendencias_qtd: number
+          reaberto_em: string | null
+          saldo_dinheiro_sistema: number | null
+          saldo_inter_extrato: number | null
+          saldo_stone_extrato: number | null
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          contagem_dinheiro?: number | null
+          contagem_em?: string | null
+          created_at?: string
+          data: string
+          diferenca_dinheiro?: number | null
+          fechado_em?: string | null
+          fechado_por?: string | null
+          motivo_reabertura?: string | null
+          observacoes?: string | null
+          pendencias_qtd?: number
+          reaberto_em?: string | null
+          saldo_dinheiro_sistema?: number | null
+          saldo_inter_extrato?: number | null
+          saldo_stone_extrato?: number | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          contagem_dinheiro?: number | null
+          contagem_em?: string | null
+          created_at?: string
+          data?: string
+          diferenca_dinheiro?: number | null
+          fechado_em?: string | null
+          fechado_por?: string | null
+          motivo_reabertura?: string | null
+          observacoes?: string | null
+          pendencias_qtd?: number
+          reaberto_em?: string | null
+          saldo_dinheiro_sistema?: number | null
+          saldo_inter_extrato?: number | null
+          saldo_stone_extrato?: number | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      feriados: {
+        Row: {
+          data: string
+          nome: string
+        }
+        ComputedFields: never
+        Insert: {
+          data: string
+          nome: string
+        }
+        Update: {
+          data?: string
+          nome?: string
+        }
+        Relationships: []
       }
       financeiro_caixa: {
         Row: {
@@ -1037,12 +1284,73 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      vw_conciliacao_pendencias: {
+        Row: {
+          data: string | null
+          descricao: string | null
+          fornecedor_sugerido: string | null
+          fornecedor_sugerido_id: string | null
+          lado: string | null
+          origem: string | null
+          pendencia_info: Json | null
+          ref_id: string | null
+          ref_tipo: string | null
+          regra_quase: string | null
+          tipo_pendencia: string | null
+          valor: number | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
+      vw_fechamento_resumo_dia: {
+        Row: {
+          cartoes_esperado: number | null
+          cartoes_recebido: number | null
+          contagem_dinheiro: number | null
+          data: string | null
+          depositos_caixa: number | null
+          diferenca_dinheiro: number | null
+          dinheiro_os: number | null
+          entradas_inter: number | null
+          fechado_em: string | null
+          ignoradas_qtd: number | null
+          motivo_reabertura: string | null
+          observacoes: string | null
+          pendencias_qtd: number | null
+          pix_stone: number | null
+          reaberto_em: string | null
+          saidas_inter: number | null
+          saldo_dinheiro_sistema: number | null
+          saldo_inter_extrato: number | null
+          saldo_stone_extrato: number | null
+          saques_caixa: number | null
+          status: string | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
     }
     Functions: {
+      aplicar_conciliacao: {
+        Args: {
+          p_data_fim: string
+          p_data_inicio: string
+          p_linhas: Json
+          p_vinculos: Json
+        }
+        Returns: undefined
+      }
       generate_service_id: { Args: Record<PropertyKey, never>; Returns: string }
+      importar_extrato_linhas: {
+        Args: { p_arquivo_id: string; p_linhas: Json }
+        Returns: {
+          existentes: number
+          novas: number
+        }[]
+      }
       is_staff: { Args: { _user_id: string }; Returns: boolean }
       normalizar_texto: { Args: { "": string }; Returns: string }
+      proximo_dia_util: { Args: { p_data: string }; Returns: string }
       relatorio_custos_resumo: {
         Args: {
           p_data_from?: string
