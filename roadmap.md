@@ -17,3 +17,11 @@
 - [x] Priorizar matches exatos de custos, lançamentos e pagamentos em todo o intervalo; limitar somas de custos a linha−2 até linha.
 - [x] Testar regressões (113 testes passaram) e implantar regras compartilhadas em inter-extrato e extrato-email.
 - [x] Reprocessar 01–02/12/2026 pela rotina aplicar_conciliacao: −500@01/12 pendente; −350@02/12 vinculado ao custo de 350 da OS 2612C02, confirmado no banco.
+
+# Correção — pg_safeupdate
+- [x] Substituir as quatro limpezas sem WHERE nas três funções, mantendo o restante idêntico.
+- [x] Auditar outras funções e operações Supabase-js; registrar regra e testar (118 testes passaram).
+  - Regra: todas as exclusões e alterações precisam de filtro, inclusive limpezas temporárias.
+  - Código lido: 76 operações em Fechamento/pendências, Serviços/atribuição de cliente, relatórios de custo/pagamento, Caixa, lançamentos/baixas/recorrências, Clientes/veículos, Estoque, configurações financeiras/formas de custo/maquininhas/marcas/modelos e importações Inter/e-mail; todas já têm filtro.
+  - Funções lidas: importar_extrato_linhas, desfazer_conciliacao_refs e excluir_servico corrigidas; aplicar_conciliacao, marcar_parcela_paga, recalc_valor_medio_pneu e salvar_fornecedor_com_apelidos já conformes. Comparação confirmou restante idêntico.
+- [ ] Confirmar gravação na sincronização Inter — chamada tentada, bloqueada por 401 sem sessão autorizada na prévia do Supabase externo; requer executar Sincronizar com login na aplicação.
