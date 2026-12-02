@@ -12,3 +12,4 @@
 - Reconciliation rules live in the pure conciliar() in src/lib/conciliacao/regras.ts; aplicar_conciliacao rewrites only criado_por='auto' links for the date range, keeping manual links and ignored lines. Why: reprocessing must be repeatable without losing user decisions.
 - A platform record links to at most one statement line (unique ref_tipo+ref_id); N lines ↔ 1 record puts the record on the first line and extra lines self-reference with ref_tipo='extrato_linha'. Why: enforce "never link a record twice" in the database.
 - Day status is derived in vw_fechamento_resumo_dia; fechamentos_dia only stores closing, reopening and cash count. Why: one source of truth for the app and the AI reader.
+- Reconciliation never touches closed days (fechamentos_dia.status='fechado'): enforced in aplicar_conciliacao and in prepararReprocesso, whose links stay reserved. Why: a closed day is final.
