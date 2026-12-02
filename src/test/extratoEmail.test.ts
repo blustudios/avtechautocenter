@@ -25,7 +25,7 @@ function deps() {
     atualizar: vi.fn(async (id, patch) => { rows.set(id, { ...rows.get(id), ...patch }); }),
     importar: vi.fn(async (a) => {
       const p = parseExtrato(a.texto);
-      return { origem: p.origem, nome: a.nome, novas: p.linhas.length, existentes: 0, inicio: p.periodoInicio, fim: p.periodoFim, situacoesIgnoradas: {}, situacoesDesconhecidas: {}, ignoradasApi: 0 };
+      return { origem: p.origem, nome: a.nome, novas: p.linhas.length, existentes: 0, inicio: p.periodoInicio, fim: p.periodoFim, situacoesIgnoradas: {}, situacoesDesconhecidas: {}, ignoradasApi: 0, atualizadas: 0, ignoradasStoneCorte: 0 };
     }),
     reprocessar: vi.fn(async () => ({})),
   };
