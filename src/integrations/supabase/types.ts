@@ -1414,6 +1414,12 @@ export type Database = {
         }
         Returns: undefined
       }
+      buscar_servicos: { Args: { p_termo: string }; Returns: string[] }
+      desfazer_conciliacao_refs: {
+        Args: { p_ids: string[]; p_ref_tipo: string }
+        Returns: string[]
+      }
+      excluir_servico: { Args: { p_id: string }; Returns: string[] }
       generate_service_id: { Args: Record<PropertyKey, never>; Returns: string }
       importar_extrato_linhas: {
         Args: { p_arquivo_id: string; p_linhas: Json }
@@ -1468,6 +1474,7 @@ export type Database = {
         Args: { p_apelidos: string[]; p_dados: Json; p_id: string }
         Returns: string
       }
+      valor_busca: { Args: { p: string }; Returns: number }
       verificar_cron_token: { Args: { p_token: string }; Returns: boolean }
     }
     Enums: {

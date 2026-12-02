@@ -1,3 +1,4 @@
+import { reprocessar } from '@/lib/conciliacao/servico';
 import { todaySP, resolveDataEncerramento } from '@/lib/dates';
 import { FormaPagamentoCustoSelect } from '@/components/financeiro/FormaPagamentoCustoSelect';
 import { syncSaquesCusto } from '@/lib/financeiro/custoCaixa';
@@ -79,8 +80,10 @@ export function ServiceDialog({ open, serviceId, defaultClienteCpf, initialStatu
   });
 
   const [itens, setItens] = useState<{ descricao: string }[]>([{ descricao: '' }]);
+  const [pagConc, setPagConc] = useState<Record<string, { data: string; fechado: boolean }>>({});
+  const [pagOrig, setPagOrig] = useState<Record<string, { tipo: string; valor: number; data_pagamento: string }>>({});
   const [pagamentos, setPagamentos] = useState<{
-    tipo: string; maquininha_id: string; bandeira_id: string; parcelas: string; valor: string; data_pagamento: string; pago: boolean;
+    id?: string; tipo: string; maquininha_id: string; bandeira_id: string; parcelas: string; valor: string; data_pagamento: string; pago: boolean;
   }[]>([]);
   const [custos, setCustos] = useState<{
     item: string; quantidade: string; fornecedor_id: string; valor: string; data_compra: string; forma_pagamento: string;
@@ -142,8 +145,17 @@ export function ServiceDialog({ open, serviceId, defaultClienteCpf, initialStatu
           const { data: it } = await supabase.from('servicos_itens').select('*').eq('servico_id', serviceId).order('ordem');
           if (it?.length) setItens(it.map(i => ({ descricao: i.descricao })));
           const { data: pg } = await supabase.from('servicos_pagamentos').select('*').eq('servico_id', serviceId);
+          const pgIds = (pg || []).map(p => p.id);
+          setPagOrig(Object.fromEntries((pg || []).map(p => [p.id, { tipo: p.tipo, valor: Number(p.valor), data_pagamento: p.data_pagamento || '' }])));
+          if (pgIds.length) {
+            const { data: vs } = await supabase.from('conciliacao_vinculos').select('ref_id, extrato_linhas(data)').eq('ref_tipo', 'servico_pagamento').in('ref_id', pgIds);
+            const datas = [...new Set((vs || []).map((v: any) => v.extrato_linhas?.data).filter(Boolean))];
+            const { data: fech } = datas.length ? await supabase.from('fechamentos_dia').select('data').eq('status', 'fechado').in('data', datas) : { data: [] as any[] };
+            const fset = new Set((fech || []).map((f: any) => f.data));
+            setPagConc(Object.fromEntries((vs || []).filter((v: any) => v.extrato_linhas?.data).map((v: any) => [v.ref_id, { data: v.extrato_linhas.data, fechado: fset.has(v.extrato_linhas.data) }])));
+          } else setPagConc({});
           if (pg?.length) setPagamentos(pg.map(p => ({
-            tipo: p.tipo, maquininha_id: p.maquininha_id || '', bandeira_id: p.bandeira_id || '',
+            id: p.id, tipo: p.tipo, maquininha_id: p.maquininha_id || '', bandeira_id: p.bandeira_id || '',
             parcelas: p.parcelas ? String(p.parcelas) : '', valor: String(p.valor),
             data_pagamento: p.data_pagamento || '', pago: p.pago ?? false,
           })));
@@ -295,6 +307,34 @@ export function ServiceDialog({ open, serviceId, defaultClienteCpf, initialStatu
         toast.info('Sessão reconectada.');
       }
 
+      // Reconciliation guard: payments changed/removed and all costs (they are reinserted) lose their open-day links first.
+      const diasConc: string[] = [];
+      if (isEdit) {
+        const atuais = new Map(pagamentos.filter(p => p.id).map(p => [p.id!, p]));
+        const mudou = Object.entries(pagOrig).filter(([pid, o]) => {
+          const a = atuais.get(pid);
+          return !a || isOrcamento || a.tipo !== o.tipo || Math.abs((parseFloat(a.valor) || 0) - o.valor) > 0.001 || (a.data_pagamento || '') !== o.data_pagamento;
+        }).map(([pid]) => pid);
+        const travado = mudou.find(pid => pagConc[pid]?.fechado);
+        if (travado) { toast.error(`Pagamento conciliado no fechamento de ${pagConc[travado].data.split('-').reverse().slice(0, 2).join('/')} (dia fechado). Reabra o dia para alterar.`); setLoading(false); return; }
+        const comVinculo = mudou.filter(pid => pagConc[pid]);
+        mudou.forEach(pid => { const o = pagOrig[pid]; if (o.data_pagamento) diasConc.push(o.data_pagamento); });
+        pagamentos.filter(p => p.id && mudou.includes(p.id) && p.data_pagamento).forEach(p => diasConc.push(p.data_pagamento));
+        comVinculo.forEach(pid => diasConc.push(pagConc[pid].data));
+        if (comVinculo.length) {
+          const { data: ds, error } = await supabase.rpc('desfazer_conciliacao_refs' as any, { p_ref_tipo: 'servico_pagamento', p_ids: comVinculo });
+          if (error) { toast.error(error.message); setLoading(false); return; }
+          ((ds as any[]) || []).forEach(x => diasConc.push(typeof x === 'string' ? x : x.desfazer_conciliacao_refs));
+        }
+        const { data: cIds } = await supabase.from('servicos_custos').select('id, data_compra').eq('servico_id', form.id);
+        if (cIds?.length) {
+          const { data: ds, error } = await supabase.rpc('desfazer_conciliacao_refs' as any, { p_ref_tipo: 'servico_custo', p_ids: cIds.map(c => c.id) });
+          if (error) { toast.error(`Custos: ${error.message}`); setLoading(false); return; }
+          ((ds as any[]) || []).forEach(x => diasConc.push(typeof x === 'string' ? x : x.desfazer_conciliacao_refs));
+          if ((ds as any[])?.length) cIds.forEach(c => c.data_compra && diasConc.push(c.data_compra));
+        }
+      }
+
       let id = form.id;
       if (!isEdit) {
         const { data } = await supabase.rpc('generate_service_id');
@@ -338,9 +378,11 @@ export function ServiceDialog({ open, serviceId, defaultClienteCpf, initialStatu
           if ((originalData.data_encerramento || null) !== (servicoData.data_encerramento || null)) await logHistory(id, 'data_encerramento', originalData.data_encerramento || null, servicoData.data_encerramento || null);
         }
         // Parallel deletes for itens, pagamentos, custos
+        const manter = isOrcamento ? [] : pagamentos.filter(p => p.id && p.tipo && parseFloat(p.valor)).map(p => p.id!);
+        const remover = Object.keys(pagOrig).filter(pid => !manter.includes(pid));
         const [, , , pneusRes] = await Promise.all([
           supabase.from('servicos_itens').delete().eq('servico_id', id),
-          supabase.from('servicos_pagamentos').delete().eq('servico_id', id),
+          remover.length ? supabase.from('servicos_pagamentos').delete().in('id', remover) : Promise.resolve(null),
           supabase.from('servicos_custos').delete().eq('servico_id', id),
           supabase.from('servicos_pneus').select('*').eq('servico_id', id),
         ]);
@@ -373,8 +415,16 @@ export function ServiceDialog({ open, serviceId, defaultClienteCpf, initialStatu
       if (validItens.length) {
         insertOps.push(supabase.from('servicos_itens').insert(validItens.map((i, idx) => ({ servico_id: id, descricao: i.descricao, ordem: idx }))).select());
       }
-      if (validPag.length) {
-        insertOps.push(supabase.from('servicos_pagamentos').insert(validPag.map(p => ({
+      const pagRow = (p: typeof pagamentos[number]) => ({
+        servico_id: id, tipo: p.tipo, maquininha_id: p.maquininha_id || null,
+        bandeira_id: p.bandeira_id || null, parcelas: p.parcelas ? parseInt(p.parcelas) : null,
+        valor: parseFloat(p.valor) || 0, taxa_aplicada: getTaxRate(p.tipo, p.maquininha_id, p.bandeira_id, parseInt(p.parcelas) || 0),
+        data_pagamento: p.data_pagamento || null, pago: p.pago,
+      });
+      validPag.filter(p => isEdit && p.id).forEach(p => insertOps.push(supabase.from('servicos_pagamentos').update(pagRow(p)).eq('id', p.id!).select()));
+      const novosPag = validPag.filter(p => !(isEdit && p.id));
+      if (novosPag.length) {
+        insertOps.push(supabase.from('servicos_pagamentos').insert(novosPag.map(p => ({
           servico_id: id, tipo: p.tipo, maquininha_id: p.maquininha_id || null,
           bandeira_id: p.bandeira_id || null, parcelas: p.parcelas ? parseInt(p.parcelas) : null,
           valor: parseFloat(p.valor) || 0, taxa_aplicada: getTaxRate(p.tipo, p.maquininha_id, p.bandeira_id, parseInt(p.parcelas) || 0),
@@ -409,6 +459,8 @@ export function ServiceDialog({ open, serviceId, defaultClienteCpf, initialStatu
       }
       await Promise.all(insertOps);
       await syncSaquesCusto(id);
+      const dsOrd = [...new Set(diasConc.filter(Boolean))].sort();
+      if (dsOrd.length) await reprocessar(dsOrd[0], dsOrd[dsOrd.length - 1]).catch(() => toast.warning('Salvo, mas o reprocessamento da conciliação falhou'));
 
       // Batch stock deduction for pneus
       if (shouldDeduct) {
@@ -773,8 +825,8 @@ export function ServiceDialog({ open, serviceId, defaultClienteCpf, initialStatu
             )}
           </div>
 
-          {/* Section: Pagamentos - only for em_progresso */}
-          {isEmProgresso && (
+          {/* Section: Pagamentos - em_progresso and finalizado */}
+          {(isEmProgresso || form.status === 'finalizado') && (
             <div className="border border-border rounded-lg p-4 space-y-3">
               <div className="flex items-center gap-2 mb-3">
                 <CreditCard className="w-4 h-4 text-primary" />
@@ -790,8 +842,11 @@ export function ServiceDialog({ open, serviceId, defaultClienteCpf, initialStatu
                 </Button>
               ) : (
                 <>
-                  {pagamentos.map((p, i) => (
-                    <div key={i} className="bg-card border border-border rounded-lg p-3 space-y-2">
+                  {pagamentos.map((p, i) => { const conc = p.id ? pagConc[p.id] : undefined; const dm = conc?.data.split('-').reverse().slice(0, 2).join('/'); return (
+                    <fieldset key={p.id ?? `n${i}`} disabled={!!conc?.fechado} className="bg-card border border-border rounded-lg p-3 space-y-2 disabled:opacity-80">
+                      {conc && <p className={`text-xs ${conc.fechado ? 'text-destructive' : 'text-primary'}`}>{conc.fechado
+                        ? `Conciliado no fechamento de ${dm} (dia fechado). Reabra o dia para alterar.`
+                        : `Conciliado com o extrato de ${dm} — ao alterar valor, tipo ou data, a conciliação será refeita`}</p>}
                       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
                         <Select value={p.tipo} onValueChange={v => {
                           const n = [...pagamentos]; n[i].tipo = v;
@@ -837,12 +892,12 @@ export function ServiceDialog({ open, serviceId, defaultClienteCpf, initialStatu
                             {p.pago ? 'Pago' : 'Pendente'}
                           </label>
                         </div>
-                        <Button variant="ghost" size="sm" className="h-7 px-2 text-muted-foreground hover:text-destructive" onClick={() => setPagamentos(pagamentos.filter((_, j) => j !== i))}>
+                        {!conc?.fechado && <Button variant="ghost" size="sm" className="h-7 px-2 text-muted-foreground hover:text-destructive" onClick={() => setPagamentos(pagamentos.filter((_, j) => j !== i))}>
                           <X className="w-3.5 h-3.5" />
-                        </Button>
+                        </Button>}
                       </div>
-                    </div>
-                  ))}
+                    </fieldset>
+                  ); })}
                   <Button variant="ghost" size="sm" onClick={() => {
                     const somaExistente = pagamentos.reduce((sum, pg) => sum + (parseFloat(pg.valor) || 0), 0);
                     const valorAberto = Math.max(0, (parseFloat(form.valor_total) || 0) - somaExistente).toFixed(2);
@@ -910,7 +965,7 @@ export function ServiceDialog({ open, serviceId, defaultClienteCpf, initialStatu
             {/* Edit finalizado/cancelado */}
             {isEdit && !isOrcamento && !isEmProgresso && (
               <Button onClick={() => handleSave()} disabled={loading} className="w-full sm:w-auto">
-                {loading ? 'Salvando...' : 'Salvar'}
+                {loading ? 'Salvando...' : 'Salvar alterações'}
               </Button>
             )}
           </div>

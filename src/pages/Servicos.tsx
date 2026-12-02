@@ -1,4 +1,5 @@
-import { syncSaquesCusto } from '@/lib/financeiro/custoCaixa';
+import { recalcSaldoDinheiro } from '@/lib/financeiro/caixaMovimentos';
+import { reprocessar } from '@/lib/conciliacao/servico';
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
@@ -128,18 +129,22 @@ export default function Servicos() {
                    .lte('servicos_pagamentos.data_pagamento', pToStr);
     }
 
-    // Date range filter on data_entrada (server-side) — ignorado quando filtrando por "Em Progresso"
-    if (statusFilter !== 'em_progresso') {
+    // Search: ids from buscar_servicos; the period filter is ignored while searching.
+    if (debouncedSearch) {
+      const { data: ids, error } = await supabase.rpc('buscar_servicos' as any, { p_termo: debouncedSearch });
+      if (error) toast.error('Erro na busca');
+      const lista = ((ids as any[]) || []).map(x => typeof x === 'string' ? x : x.buscar_servicos);
+      if (!lista.length) { setServicos([]); setTotalCount(0); setLoading(false); return; }
+      query = query.in('id', lista);
+    }
+
+    // Date range filter on data_entrada (server-side) — ignorado quando filtrando por "Em Progresso" ou buscando
+    if (statusFilter !== 'em_progresso' && !debouncedSearch) {
       const { from, to } = getDateRange();
       if (from) query = query.gte('data_entrada', format(startOfDay(from), 'yyyy-MM-dd'));
       if (to) query = query.lte('data_entrada', format(startOfDay(to), 'yyyy-MM-dd'));
     }
 
-    // Search filter (server-side for id)
-    if (debouncedSearch) {
-      const s = debouncedSearch.toLowerCase();
-      query = query.or(`id.ilike.%${s}%`);
-    }
 
     // Sorting
     const orderCol = sortField === 'data_pagamento' ? 'data_entrada' : sortField;
@@ -267,7 +272,8 @@ export default function Servicos() {
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-          <Input placeholder="Buscar por nome, placa ou ID..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9 bg-card border-border" />
+          <Input placeholder="Buscar por cliente, placa, carro, valor, item ou ID" value={search} onChange={e => setSearch(e.target.value)} className="pl-9 bg-card border-border" />
+          {debouncedSearch && <p className="mt-1 text-xs text-primary">Buscando em todo o período</p>}
         </div>
         <Select value={statusFilter} onValueChange={setStatusFilter}>
           <SelectTrigger className="w-full sm:w-48 bg-card border-border"><SelectValue placeholder="Status" /></SelectTrigger>
@@ -426,7 +432,7 @@ export default function Servicos() {
         </div>
       ) : sorted.length === 0 ? (
         <div className="text-center text-muted-foreground py-12">
-          {totalCount === 0 ? 'Nenhum serviço encontrado para os filtros selecionados.' : 'Nenhum resultado encontrado.'}
+          {debouncedSearch ? `Nenhum resultado para '${debouncedSearch}'` : totalCount === 0 ? 'Nenhum serviço encontrado para os filtros selecionados.' : 'Nenhum resultado encontrado.'}
         </div>
       ) : (
         <div className="space-y-2">
@@ -570,23 +576,12 @@ export default function Servicos() {
               onClick={async () => {
                 if (!deleteServiceId) return;
                 const sid = deleteServiceId;
-                // Restore stock for tires
-                const { data: pnData } = await supabase.from('servicos_pneus').select('*').eq('servico_id', sid);
-                if (pnData?.length) {
-                  for (const p of pnData) {
-                    if (p.baixa_estoque) {
-                      const { data: cur } = await supabase.from('estoque_pneus').select('quantidade').eq('id', p.pneu_id).single();
-                      if (cur) await supabase.from('estoque_pneus').update({ quantidade: cur.quantidade + p.quantidade }).eq('id', p.pneu_id);
-                    }
-                  }
-                }
-                await supabase.from('servicos_pneus').delete().eq('servico_id', sid);
-                await supabase.from('servicos_itens').delete().eq('servico_id', sid);
-                await supabase.from('servicos_pagamentos').delete().eq('servico_id', sid);
-                await syncSaquesCusto(sid, { apagarApenas: true });
-                await supabase.from('servicos_custos').delete().eq('servico_id', sid);
-                await supabase.from('servicos_historico').delete().eq('servico_id', sid);
-                await supabase.from('servicos').delete().eq('id', sid);
+                const { data: movs } = await supabase.from('financeiro_caixa_movimentos').select('mes_referencia').eq('servico_id', sid).eq('origem', 'custo');
+                const { data: dias, error } = await supabase.rpc('excluir_servico' as any, { p_id: sid });
+                if (error) { toast.error(error.message || 'Erro ao excluir'); setDeleteServiceId(null); return; }
+                for (const m of [...new Set((movs || []).map(x => x.mes_referencia))].sort()) await recalcSaldoDinheiro(m);
+                const ds = ((dias as any[]) || []).map(x => typeof x === 'string' ? x : x.excluir_servico).filter(Boolean).sort();
+                if (ds.length) await reprocessar(ds[0], ds[ds.length - 1]).catch(() => toast.warning('Serviço excluído, mas o reprocessamento da conciliação falhou'));
                 toast.success('Serviço excluído!');
                 setDeleteServiceId(null);
                 fetchServicos();
