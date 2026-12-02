@@ -1,49 +1,18 @@
 import { supabase } from '@/integrations/supabase/client';
-import { parseExtrato, caminhoArquivo } from './parsers';
-import { reprocessarCom, buscarApelidos as buscarApelidosDb } from '../../../supabase/functions/_shared/conciliacao/reprocessar.ts';
-import { filtrarViradaInter } from '../../../supabase/functions/_shared/conciliacao/inter.ts';
-import { encontrarFornecedorPorTextoExtrato } from '@/lib/fornecedores/match';
+import { reprocessarCom } from '../../../supabase/functions/_shared/conciliacao/reprocessar.ts';
+import { decodificarCsv, importarTextoExtrato, buscarViradaInter as buscarViradaDb, type ResultadoImportacao } from '../../../supabase/functions/_shared/conciliacao/importar.ts';
 
-const buscarApelidos = () => buscarApelidosDb(supabase);
+export type { ResultadoImportacao };
 
 /** Reads a CSV as UTF-8, falling back to Windows-1252 (common in bank exports). */
 export async function lerTexto(file: File): Promise<string> {
-  const buf = await file.arrayBuffer();
-  const utf = new TextDecoder('utf-8').decode(buf);
-  return utf.includes('\uFFFD') ? new TextDecoder('windows-1252').decode(buf) : utf;
+  return decodificarCsv(await file.arrayBuffer());
 }
 
-export interface ResultadoImportacao { origem: string; nome: string; novas: number; existentes: number; inicio: string; fim: string; situacoesIgnoradas: Record<string, number>; situacoesDesconhecidas: Record<string, number>; ignoradasApi: number; }
-
-export async function buscarViradaInter(): Promise<string | null> {
-  const { data } = await supabase.from('config_integracoes').select('valor').eq('chave', 'inter_api_inicio').maybeSingle();
-  return typeof data?.valor === 'string' ? data.valor : null;
-}
-
+export const buscarViradaInter = () => buscarViradaDb(supabase);
 
 export async function importarExtrato(file: File): Promise<ResultadoImportacao> {
-  const parsed = parseExtrato(await lerTexto(file));
-  if (!parsed.linhas.length) throw new Error(`${file.name}: nenhuma linha encontrada`);
-  const virada = parsed.origem === 'inter' ? await buscarViradaInter() : null;
-  const filtro = filtrarViradaInter(parsed.linhas, virada);
-  if (!filtro.linhas.length) throw new Error(`${file.name}: ${filtro.ignoradas} linhas ignoradas: período coberto pela API`);
-  parsed.linhas = filtro.linhas;
-  const ds = parsed.linhas.map(l => l.data).sort();
-  parsed.periodoInicio = ds[0]; parsed.periodoFim = ds[ds.length - 1];
-  const path = caminhoArquivo(parsed.origem, parsed.periodoInicio, parsed.periodoFim);
-  const up = await supabase.storage.from('extratos').upload(path, file, { upsert: true, contentType: 'text/csv' });
-  if (up.error) throw up.error;
-  const { data: arq, error } = await supabase.from('extratos_arquivos').insert({
-    origem: parsed.origem, nome_original: file.name, storage_path: `extratos/${path}`,
-    periodo_inicio: parsed.periodoInicio, periodo_fim: parsed.periodoFim, linhas_total: parsed.linhas.length,
-  }).select('id').single();
-  if (error) throw error;
-  const apelidos = await buscarApelidos();
-  const linhas = parsed.linhas.map(l => ({ ...l, fornecedor_id: encontrarFornecedorPorTextoExtrato(l.origem === 'stone' ? l.contraparte ?? '' : l.descricao, apelidos) }));
-  const { data: r, error: e2 } = await supabase.rpc('importar_extrato_linhas', { p_arquivo_id: arq.id, p_linhas: linhas as never });
-  if (e2) throw e2;
-  const row = (r as { novas: number; existentes: number }[])[0];
-  return { origem: parsed.origem, nome: file.name, novas: row?.novas ?? 0, existentes: row?.existentes ?? 0, inicio: parsed.periodoInicio, fim: parsed.periodoFim, situacoesIgnoradas: parsed.situacoesIgnoradas ?? {}, situacoesDesconhecidas: parsed.situacoesDesconhecidas ?? {}, ignoradasApi: filtro.ignoradas };
+  return importarTextoExtrato(supabase, { texto: await lerTexto(file), nome: file.name, conteudo: file });
 }
 
 export { prepararReprocesso, reverterSemVinculo, valorCusto, type VinculoExistente } from '../../../supabase/functions/_shared/conciliacao/reprocessar.ts';

@@ -846,6 +846,7 @@ export type Database = {
         Row: {
           acao: string
           created_at: string
+          detalhes: Json | null
           fim: string | null
           id: string
           inicio: string
@@ -853,6 +854,7 @@ export type Database = {
           linhas_existentes: number
           linhas_novas: number
           mensagem_erro: string | null
+          message_id: string | null
           periodo_fim: string | null
           periodo_inicio: string | null
           status: string
@@ -861,6 +863,7 @@ export type Database = {
         Insert: {
           acao: string
           created_at?: string
+          detalhes?: Json | null
           fim?: string | null
           id?: string
           inicio?: string
@@ -868,6 +871,7 @@ export type Database = {
           linhas_existentes?: number
           linhas_novas?: number
           mensagem_erro?: string | null
+          message_id?: string | null
           periodo_fim?: string | null
           periodo_inicio?: string | null
           status?: string
@@ -875,6 +879,7 @@ export type Database = {
         Update: {
           acao?: string
           created_at?: string
+          detalhes?: Json | null
           fim?: string | null
           id?: string
           inicio?: string
@@ -882,6 +887,7 @@ export type Database = {
           linhas_existentes?: number
           linhas_novas?: number
           mensagem_erro?: string | null
+          message_id?: string | null
           periodo_fim?: string | null
           periodo_inicio?: string | null
           status?: string

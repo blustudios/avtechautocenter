@@ -10,6 +10,7 @@ import { useResumoDias } from '@/hooks/useFechamento';
 import { UploadExtratos } from '@/components/fechamento/UploadExtratos';
 import { ContagemCaixaCard } from '@/components/fechamento/ContagemCaixaCard';
 import { InterApiCard, useInterApiInfo } from '@/components/fechamento/InterApiCard';
+import { EmailImportCard } from '@/components/fechamento/EmailImportCard';
 import { DiaDetalhe } from '@/components/fechamento/DiaDetalhe';
 import { STATUS_DIA } from '@/components/fechamento/statusDia';
 
@@ -50,6 +51,7 @@ export default function Fechamento() {
       <ContagemCaixaCard hoje={porDia.get(hoje)} />
     </div>
     <InterApiCard />
+    <EmailImportCard />
 
     <div className="rounded-lg border border-border bg-card p-4">
       <div className="mb-3 flex items-center justify-between">
