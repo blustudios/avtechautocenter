@@ -1,3 +1,5 @@
+import { FavorecidoCombobox } from '@/components/fornecedores/FavorecidoCombobox';
+import { Checkbox } from '@/components/ui/checkbox';
 import { useEffect, useState } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import {
@@ -30,6 +32,8 @@ export function EditRecorrenciaDialog({ open, onOpenChange, item }: Props) {
   const { data: origens } = useOrigens();
 
   const [titulo, setTitulo] = useState('');
+  const [fornecedorId, setFornecedorId] = useState<string | null>(null);
+  const [manual, setManual] = useState(false);
   const [observacoes, setObservacoes] = useState('');
   const [categoriaId, setCategoriaId] = useState<string>('');
   const [origemId, setOrigemId] = useState<string>('');
@@ -45,6 +49,8 @@ export function EditRecorrenciaDialog({ open, onOpenChange, item }: Props) {
   useEffect(() => {
     if (!open || !item) return;
     setTitulo(item.instance.descricao);
+    setFornecedorId(item.instance.fornecedor_id ?? null);
+    setManual(!item.instance.fornecedor_id);
     setObservacoes(item.instance.observacoes || '');
     setCategoriaId(item.instance.categoria_id || '');
     setOrigemId(item.instance.origem_id || '');
@@ -62,6 +68,7 @@ export function EditRecorrenciaDialog({ open, onOpenChange, item }: Props) {
   const origensSaida = (origens || []).filter(o => o.tipo === 'saida');
 
   const validate = () => {
+    if (!manual && !fornecedorId) { toast.error('Selecione um fornecedor/favorecido ou marque Inserir manualmente'); return false; }
     if (!titulo.trim()) { toast.error('Título obrigatório'); return false; }
     if (!dataFim) { toast.error('Data de encerramento obrigatória'); return false; }
     if (frequencia !== 'mensal' && frequencia !== 'anual') {
@@ -76,6 +83,7 @@ export function EditRecorrenciaDialog({ open, onOpenChange, item }: Props) {
     try {
       const commonUpdate: any = {
         descricao: titulo.trim(),
+        fornecedor_id: manual ? null : fornecedorId,
         observacoes: observacoes.trim() || null,
         categoria_id: categoriaId || null,
         origem_id: origemId || null,
@@ -116,6 +124,7 @@ export function EditRecorrenciaDialog({ open, onOpenChange, item }: Props) {
             valor_realizado: 0,
             status_pagamento: 'a_pagar' as const,
             recorrencia_id: item.rec.id,
+            fornecedor_id: manual ? null : fornecedorId,
             is_auto: false,
             mes_referencia: format(startOfMonth(parseISO(d)), 'yyyy-MM-dd'),
           }));
@@ -132,6 +141,16 @@ export function EditRecorrenciaDialog({ open, onOpenChange, item }: Props) {
             .gte('data', item.instance.data);
           if (error) throw error;
 
+          if (dataFimChanged && dataFim > initialDataFim) {
+            const dates = expandRecurrence(item.rec.data_inicio, dataFim, frequencia).filter(d => d > initialDataFim && d >= item.instance.data);
+            if (dates.length) {
+              const { error: insertError } = await supabase.from('financeiro_lancamentos').insert(dates.map(d => ({
+                ...commonUpdate, tipo: 'saida', data: d, valor_realizado: 0, status_pagamento: 'a_pagar',
+                recorrencia_id: item.rec.id, is_auto: false, mes_referencia: format(startOfMonth(parseISO(d)), 'yyyy-MM-dd'),
+              })));
+              if (insertError) throw insertError;
+            }
+          }
           if (dataFimChanged) {
             // Se encurtou, apagar ocorrências futuras > novo data_fim
             const { error: delErr } = await supabase
@@ -145,7 +164,7 @@ export function EditRecorrenciaDialog({ open, onOpenChange, item }: Props) {
 
         const { error: recErr } = await supabase
           .from('financeiro_recorrencias')
-          .update({ frequencia, data_fim: dataFim })
+          .update({ frequencia, data_fim: dataFim, fornecedor_id: manual ? null : fornecedorId })
           .eq('id', item.rec.id);
         if (recErr) throw recErr;
 
@@ -177,7 +196,12 @@ export function EditRecorrenciaDialog({ open, onOpenChange, item }: Props) {
           <div className="space-y-3">
             <div>
               <Label>Título</Label>
-              <Input value={titulo} onChange={e => setTitulo(e.target.value)} maxLength={80} className="bg-card border-border" />
+              {manual ? <Input aria-label="Título" value={titulo} onChange={e => setTitulo(e.target.value)} className="bg-card border-border" /> : <FavorecidoCombobox value={fornecedorId} titulo={titulo} onSelect={f => {
+                setFornecedorId(f.id); setTitulo(f.nome);
+                if (f.categoria_padrao_id) setCategoriaId(f.categoria_padrao_id);
+                if (f.origem_padrao_id) setOrigemId(f.origem_padrao_id);
+              }} />}
+              <div className="flex items-center gap-2 mt-2"><Checkbox id="rec-manual" checked={manual} onCheckedChange={v => { setManual(v === true); setFornecedorId(null); if (!v) setTitulo(''); }} /><Label htmlFor="rec-manual">Inserir manualmente</Label></div>
             </div>
             <div>
               <Label>Categoria</Label>

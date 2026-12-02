@@ -31,6 +31,7 @@ export interface Lancamento {
   recorrencia_id: string | null;
   is_auto: boolean;
   mes_referencia: string;
+  fornecedor_id?: string | null;
   __virtual?: boolean;
 }
 

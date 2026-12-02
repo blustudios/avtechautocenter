@@ -1,4 +1,7 @@
 import { useEffect, useState } from 'react';
+import { todaySP } from '@/lib/dates';
+import { FavorecidoCombobox } from '@/components/fornecedores/FavorecidoCombobox';
+import { FornecedorCadastroDialog } from '@/components/fornecedores/FornecedorCadastroDialog';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -32,9 +35,12 @@ export function LancamentoSaidaDialog({ open, onOpenChange, edit, initial }: Pro
   const { data: categorias } = useCategorias();
   const { data: origens } = useOrigens();
 
-  const [data, setData] = useState(format(new Date(), 'yyyy-MM-dd'));
+  const [data, setData] = useState(todaySP());
   const [categoriaId, setCategoriaId] = useState<string>('');
   const [titulo, setTitulo] = useState('');
+  const [fornecedorId, setFornecedorId] = useState<string | null>(null);
+  const [manual, setManual] = useState(false);
+  const [nomeCadastro, setNomeCadastro] = useState<string | null>(null);
   const [observacoes, setObservacoes] = useState('');
   const [origemId, setOrigemId] = useState<string>('');
   const [valorPrevisto, setValorPrevisto] = useState('0');
@@ -48,7 +54,7 @@ export function LancamentoSaidaDialog({ open, onOpenChange, edit, initial }: Pro
   const [parcelaTotal, setParcelaTotal] = useState(2);
   const [faturado, setFaturado] = useState(false);
   const [faturas, setFaturas] = useState<{ data: string; valor: string }[]>([
-    { data: format(new Date(), 'yyyy-MM-dd'), valor: '0' },
+    { data: todaySP(), valor: '0' },
   ]);
   const [saving, setSaving] = useState(false);
 
@@ -60,6 +66,9 @@ export function LancamentoSaidaDialog({ open, onOpenChange, edit, initial }: Pro
 
   useEffect(() => {
     if (!open) return;
+    const source = edit || initial;
+    setFornecedorId(source?.fornecedor_id ?? null);
+    setManual(source ? !source.fornecedor_id : false);
     if (edit) {
       setData(edit.data);
       setCategoriaId(edit.categoria_id || '');
@@ -77,7 +86,7 @@ export function LancamentoSaidaDialog({ open, onOpenChange, edit, initial }: Pro
       setParcelaAtual(pa || 1);
       setParcelaTotal(pt || 2);
       setFaturado(false);
-      setFaturas([{ data: format(new Date(), 'yyyy-MM-dd'), valor: '0' }]);
+      setFaturas([{ data: todaySP(), valor: '0' }]);
     } else if (initial) {
       setData(initial.data);
       setCategoriaId(initial.categoria_id || '');
@@ -94,7 +103,7 @@ export function LancamentoSaidaDialog({ open, onOpenChange, edit, initial }: Pro
       setParcelaAtual(1);
       setParcelaTotal(2);
       setFaturado(false);
-      setFaturas([{ data: format(new Date(), 'yyyy-MM-dd'), valor: '0' }]);
+      setFaturas([{ data: todaySP(), valor: '0' }]);
     } else {
       setData(format(month, 'yyyy-MM-dd'));
       setCategoriaId('');
@@ -111,7 +120,7 @@ export function LancamentoSaidaDialog({ open, onOpenChange, edit, initial }: Pro
       setParcelaAtual(1);
       setParcelaTotal(2);
       setFaturado(false);
-      setFaturas([{ data: format(new Date(), 'yyyy-MM-dd'), valor: '0' }]);
+      setFaturas([{ data: todaySP(), valor: '0' }]);
     }
   }, [open, edit, initial, month]);
 
@@ -121,6 +130,7 @@ export function LancamentoSaidaDialog({ open, onOpenChange, edit, initial }: Pro
   const buildBase = () => ({
     tipo: 'saida' as const,
     descricao: titulo.trim(),
+    fornecedor_id: manual ? null : fornecedorId,
     observacoes: observacoes.trim() || null,
     categoria_id: categoriaId || null,
     origem_id: origemId || null,
@@ -128,6 +138,7 @@ export function LancamentoSaidaDialog({ open, onOpenChange, edit, initial }: Pro
   });
 
   const validate = () => {
+    if (!manual && !fornecedorId) { toast.error('Selecione um fornecedor/favorecido ou marque Inserir manualmente'); return false; }
     if (!titulo.trim()) { toast.error('Título obrigatório'); return false; }
     if (faturado) {
       if (!faturas.length) { toast.error('Adicione ao menos uma fatura'); return false; }
@@ -150,7 +161,7 @@ export function LancamentoSaidaDialog({ open, onOpenChange, edit, initial }: Pro
 
   const saveFaturado = async () => {
     const grupoId = (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`);
-    const today = format(new Date(), 'yyyy-MM-dd');
+    const today = todaySP();
     const ordenadas = [...faturas].sort((a, b) => a.data.localeCompare(b.data));
     const total = ordenadas.length;
     const rows = ordenadas.map((f, idx) => {
@@ -189,9 +200,10 @@ export function LancamentoSaidaDialog({ open, onOpenChange, edit, initial }: Pro
 
   const saveRecorrente = async () => {
     const { data: rec, error: recErr } = await supabase.from('financeiro_recorrencias').insert({
-      frequencia, data_inicio: data, data_fim: dataFim,
+      frequencia, data_inicio: data, data_fim: dataFim, fornecedor_id: manual ? null : fornecedorId,
     }).select().single();
     if (recErr) throw recErr;
+    if (!rec) throw new Error('Não foi possível criar a recorrência');
     const datas = expandRecurrence(data, dataFim, frequencia);
     const rows = datas.map(d => ({
       ...buildBase(),
@@ -276,6 +288,7 @@ export function LancamentoSaidaDialog({ open, onOpenChange, edit, initial }: Pro
         const { error } = await supabase.from('financeiro_lancamentos').update({
           data,
           descricao: titulo.trim(),
+          fornecedor_id: manual ? null : fornecedorId,
           observacoes: observacoes.trim() || null,
           categoria_id: categoriaId || null,
           origem_id: origemId || null,
@@ -297,6 +310,7 @@ export function LancamentoSaidaDialog({ open, onOpenChange, edit, initial }: Pro
       }
       qc.invalidateQueries({ queryKey: ['fin'] });
       onOpenChange(false);
+      if (manual) toast('Saída salva sem fornecedor/favorecido.', { duration: 10000, action: { label: 'Cadastrar como fornecedor/favorecido', onClick: () => setNomeCadastro(titulo.trim()) } });
     } catch (e: any) {
       toast.error(e?.message || 'Erro ao salvar');
     } finally {
@@ -325,6 +339,7 @@ export function LancamentoSaidaDialog({ open, onOpenChange, edit, initial }: Pro
       await saveParcelado(incluirFuturas, incluirAnteriores);
       qc.invalidateQueries({ queryKey: ['fin'] });
       onOpenChange(false);
+      if (manual) toast('Saída salva sem fornecedor/favorecido.', { duration: 10000, action: { label: 'Cadastrar como fornecedor/favorecido', onClick: () => setNomeCadastro(titulo.trim()) } });
     } catch (e: any) {
       toast.error(e?.message || 'Erro ao salvar');
     } finally {
@@ -352,6 +367,7 @@ export function LancamentoSaidaDialog({ open, onOpenChange, edit, initial }: Pro
 
   return (
     <>
+      <FornecedorCadastroDialog open={nomeCadastro !== null} initialName={nomeCadastro ?? ''} onOpenChange={v => { if (!v) setNomeCadastro(null); }} />
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto bg-popover border-border">
           <DialogHeader>
@@ -378,13 +394,13 @@ export function LancamentoSaidaDialog({ open, onOpenChange, edit, initial }: Pro
             </div>
             <div>
               <Label>Título</Label>
-              <Input
-                value={titulo}
-                onChange={e => setTitulo(e.target.value)}
-                maxLength={80}
-                placeholder="Nome exibido na lista"
-                className="bg-card border-border"
-              />
+              {manual ? <Input aria-label="Título" value={titulo} onChange={e => setTitulo(e.target.value)} placeholder="Nome exibido na lista" className="bg-card border-border" /> :
+                <FavorecidoCombobox value={fornecedorId} titulo={titulo} onSelect={f => {
+                  setFornecedorId(f.id); setTitulo(f.nome);
+                  if (f.categoria_padrao_id) setCategoriaId(f.categoria_padrao_id);
+                  if (f.origem_padrao_id) setOrigemId(f.origem_padrao_id);
+                }} />}
+              <div className="flex items-center gap-2 mt-2"><Checkbox id="saida-manual" checked={manual} onCheckedChange={v => { setManual(v === true); setFornecedorId(null); if (!v) setTitulo(''); }} /><Label htmlFor="saida-manual">Inserir manualmente</Label></div>
             </div>
             <div>
               <Label>Observações</Label>
@@ -514,7 +530,7 @@ export function LancamentoSaidaDialog({ open, onOpenChange, edit, initial }: Pro
                           setParcelado(false);
                           setRecorrente(false);
                           if (faturas.length === 0) {
-                            setFaturas([{ data: format(new Date(), 'yyyy-MM-dd'), valor: '0' }]);
+                            setFaturas([{ data: todaySP(), valor: '0' }]);
                           }
                         }
                       }}
@@ -566,7 +582,7 @@ export function LancamentoSaidaDialog({ open, onOpenChange, edit, initial }: Pro
                             const first = arr[0];
                             const nextData = last?.data
                               ? format(addMonths(parseISO(last.data), 1), 'yyyy-MM-dd')
-                              : format(new Date(), 'yyyy-MM-dd');
+                              : todaySP();
                             return [...arr, { data: nextData, valor: first?.valor || '0' }];
                           });
                         }}

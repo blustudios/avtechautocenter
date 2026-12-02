@@ -16,7 +16,7 @@ import {
 const items = [
   { title: 'Serviços', url: '/', icon: Home },
   { title: 'Clientes', url: '/clientes', icon: Users },
-  { title: 'Fornecedores', url: '/fornecedores', icon: Truck },
+  { title: 'Fornecedores e Favorecidos', url: '/fornecedores', icon: Truck },
   { title: 'Estoque', url: '/estoque', icon: Package },
   { title: 'Financeiro', url: '/financeiro', icon: Wallet },
   { title: 'Dashboard', url: '/dashboard', icon: BarChart3 },
@@ -52,7 +52,7 @@ export function AppSidebar() {
                       activeClassName="bg-sidebar-accent text-primary font-medium"
                     >
                       <item.icon className="w-5 h-5 shrink-0" />
-                      {!collapsed && <span>{item.title}</span>}
+                      {!collapsed && <span className="whitespace-normal leading-tight">{item.title}</span>}
                     </NavLink>
                   </SidebarMenuButton>
                 </SidebarMenuItem>

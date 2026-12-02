@@ -1,85 +1,27 @@
-import { useState, useEffect } from 'react';
-import { supabase } from '@/integrations/supabase/client';
+import { useState } from 'react';
+import { useFornecedores, TIPOS_FORNECEDOR, type FornecedorCadastro } from '@/hooks/useFornecedores';
+import { FornecedorCadastroDialog } from '@/components/fornecedores/FornecedorCadastroDialog';
+import { normalizarTexto } from '@/lib/fornecedores/match';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Badge } from '@/components/ui/badge';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Plus, Search } from 'lucide-react';
-import { formatPhone } from '@/lib/format';
-import { toast } from 'sonner';
-
 export default function Fornecedores() {
-  const [list, setList] = useState<any[]>([]);
+  const { data: list = [], isLoading, error } = useFornecedores();
   const [search, setSearch] = useState('');
+  const [tipo, setTipo] = useState('todos');
   const [showForm, setShowForm] = useState(false);
-  const [editId, setEditId] = useState<string | null>(null);
-  const [form, setForm] = useState({ nome: '', telefone: '', endereco: '', identificacao_extrato: '', itens_fornecidos: '' });
-
-  const fetch = async () => {
-    const { data } = await supabase.from('fornecedores').select('*').order('nome');
-    setList(data || []);
-  };
-
-  useEffect(() => { fetch(); }, []);
-
-  const save = async () => {
-    if (!form.nome.trim()) { toast.error('Nome obrigatório'); return; }
-    if (editId) {
-      await supabase.from('fornecedores').update(form).eq('id', editId);
-    } else {
-      await supabase.from('fornecedores').insert(form);
-    }
-    toast.success('Fornecedor salvo!');
-    setShowForm(false);
-    setEditId(null);
-    setForm({ nome: '', telefone: '', endereco: '', identificacao_extrato: '', itens_fornecidos: '' });
-    fetch();
-  };
-
-  const filtered = list.filter(f => !search || f.nome?.toLowerCase().includes(search.toLowerCase()));
-
-  return (
-    <div className="space-y-6 animate-fade-in">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <h1 className="text-2xl font-bold text-foreground">Fornecedores</h1>
-        <Button onClick={() => { setForm({ nome: '', telefone: '', endereco: '', identificacao_extrato: '', itens_fornecidos: '' }); setEditId(null); setShowForm(true); }}>
-          <Plus className="w-4 h-4 mr-2" /> Novo Fornecedor
-        </Button>
-      </div>
-
-      <div className="relative">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-        <Input placeholder="Buscar fornecedor..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9 bg-card border-border" />
-      </div>
-
-      <div className="space-y-2">
-        {filtered.map(f => (
-          <div key={f.id} onClick={() => {
-            setForm({ nome: f.nome, telefone: f.telefone || '', endereco: f.endereco || '', identificacao_extrato: f.identificacao_extrato || '', itens_fornecidos: f.itens_fornecidos || '' });
-            setEditId(f.id); setShowForm(true);
-          }} className="bg-card border border-border rounded-lg p-4 cursor-pointer hover:border-primary/40 transition-colors">
-            <p className="text-foreground font-medium">{f.nome}</p>
-            <p className="text-sm text-muted-foreground">{f.telefone || '—'} · {f.identificacao_extrato || '—'}</p>
-            {f.itens_fornecidos && <p className="text-xs text-muted-foreground mt-1">{f.itens_fornecidos}</p>}
-          </div>
-        ))}
-        {filtered.length === 0 && <p className="text-center text-muted-foreground py-12">Nenhum fornecedor cadastrado.</p>}
-      </div>
-
-      <Dialog open={showForm} onOpenChange={setShowForm}>
-        <DialogContent className="bg-popover border-border">
-          <DialogHeader><DialogTitle>{editId ? 'Editar Fornecedor' : 'Novo Fornecedor'}</DialogTitle></DialogHeader>
-          <div className="space-y-4">
-            <div><Label>Nome</Label><Input value={form.nome} onChange={e => setForm({ ...form, nome: e.target.value })} className="bg-card border-border" /></div>
-            <div><Label>Telefone</Label><Input value={form.telefone} onChange={e => setForm({ ...form, telefone: formatPhone(e.target.value) })} className="bg-card border-border" /></div>
-            <div><Label>Endereço</Label><Input value={form.endereco} onChange={e => setForm({ ...form, endereco: e.target.value })} className="bg-card border-border" /></div>
-            <div><Label>Identificação no Extrato</Label><Input value={form.identificacao_extrato} onChange={e => setForm({ ...form, identificacao_extrato: e.target.value })} className="bg-card border-border" /></div>
-            <div><Label>Itens Fornecidos</Label><Textarea value={form.itens_fornecidos} onChange={e => setForm({ ...form, itens_fornecidos: e.target.value })} placeholder="Descreva os tipos de itens fornecidos..." className="bg-card border-border" /></div>
-            <div className="flex justify-end gap-3"><Button variant="outline" onClick={() => setShowForm(false)}>Cancelar</Button><Button onClick={save}>Salvar</Button></div>
-          </div>
-        </DialogContent>
-      </Dialog>
-    </div>
-  );
+  const [editing, setEditing] = useState<FornecedorCadastro | null>(null);
+  const filtered = list.filter(f => (tipo === 'todos' || f.tipo === tipo) && normalizarTexto([f.nome, ...f.fornecedor_apelidos.map(a => a.apelido)].join(' ')).includes(normalizarTexto(search)));
+  return <div className="space-y-6 animate-fade-in">
+    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"><h1 className="text-2xl font-bold text-foreground">Fornecedores e Favorecidos</h1><Button onClick={() => { setEditing(null); setShowForm(true); }}><Plus className="h-4 w-4 mr-2" />Novo fornecedor/favorecido</Button></div>
+    <div className="flex flex-col sm:flex-row gap-2"><div className="relative flex-1"><Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" /><Input aria-label="Buscar fornecedor ou apelido" placeholder="Buscar nome ou apelido..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9 bg-card" /></div><Select value={tipo} onValueChange={setTipo}><SelectTrigger aria-label="Filtrar por tipo" className="sm:w-48"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="todos">Todos os tipos</SelectItem>{Object.entries(TIPOS_FORNECEDOR).map(([key, text]) => <SelectItem key={key} value={key}>{text}</SelectItem>)}</SelectContent></Select></div>
+    <div className="space-y-2">
+      {filtered.map(f => <Button variant="outline" key={f.id} onClick={() => { setEditing(f); setShowForm(true); }} className={`w-full h-auto p-4 text-left justify-start bg-card font-normal ${f.ativo ? '' : 'opacity-60'}`}><div className="min-w-0 w-full space-y-2"><div className="flex flex-wrap items-center gap-2"><span className="text-foreground font-medium break-words min-w-0">{f.nome}</span><Badge variant="outline">{TIPOS_FORNECEDOR[f.tipo as keyof typeof TIPOS_FORNECEDOR]}</Badge>{!f.ativo && <Badge variant="secondary">Inativo</Badge>}</div><div className="flex flex-wrap gap-1">{f.fornecedor_apelidos.map(a => <Badge key={a.id} variant="secondary" className="max-w-full whitespace-normal break-words text-xs">{a.apelido}</Badge>)}</div><p className="text-sm text-muted-foreground">{f.telefone || '—'}</p>{f.itens_fornecidos && <p className="text-xs text-muted-foreground whitespace-normal break-words">{f.itens_fornecidos}</p>}</div></Button>)}
+      {isLoading && <p className="text-muted-foreground py-8">Carregando...</p>}
+      {error && <p role="alert" className="text-destructive">Não foi possível carregar os fornecedores/favorecidos.</p>}
+      {!isLoading && !error && !filtered.length && <p className="text-center text-muted-foreground py-12">Nenhum fornecedor/favorecido encontrado.</p>}
+    </div><FornecedorCadastroDialog open={showForm} onOpenChange={setShowForm} fornecedor={editing} />
+  </div>;
 }

@@ -1,3 +1,4 @@
+import { useFornecedores } from '@/hooks/useFornecedores';
 import { useMemo, useState } from 'react';
 import { useMonth } from '@/contexts/MonthContext';
 import {
@@ -32,6 +33,7 @@ export function TabLancamentos() {
   const { month } = useMonth();
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const { data: fornecedores = [] } = useFornecedores();
   const { data: categorias } = useCategorias();
   const { data: origens } = useOrigens();
   const { data: manuais, isLoading } = useLancamentosManuais(month);
@@ -44,6 +46,7 @@ export function TabLancamentos() {
   const [deletingRec, setDeletingRec] = useState<Lancamento | null>(null);
   const [paying, setPaying] = useState<Lancamento | null>(null);
 
+  const [filtroFornecedor, setFiltroFornecedor] = useState('todos');
   const [filtroCat, setFiltroCat] = useState<string>('todas');
   const [filtroStatus, setFiltroStatus] = useState<string>('todos');
   const [filtroOrigem, setFiltroOrigem] = useState<string>('todas');
@@ -55,9 +58,9 @@ export function TabLancamentos() {
 
   const dataIniISO = dataIni ? format(dataIni, 'yyyy-MM-dd') : null;
   const dataFimISO = dataFim ? format(dataFim, 'yyyy-MM-dd') : null;
-  const hasFilters = filtroCat !== 'todas' || filtroStatus !== 'todos' || filtroOrigem !== 'todas' || busca !== '' || !!dataIniISO || !!dataFimISO;
+  const hasFilters = filtroFornecedor !== 'todos' || filtroCat !== 'todas' || filtroStatus !== 'todos' || filtroOrigem !== 'todas' || busca !== '' || !!dataIniISO || !!dataFimISO;
   const limparFiltros = () => {
-    setFiltroCat('todas'); setFiltroStatus('todos'); setFiltroOrigem('todas'); setBusca('');
+    setFiltroFornecedor('todos'); setFiltroCat('todas'); setFiltroStatus('todos'); setFiltroOrigem('todas'); setBusca('');
     setDataIni(undefined); setDataFim(undefined);
   };
 
@@ -73,6 +76,7 @@ export function TabLancamentos() {
 
   const filtered = useMemo(() => {
     return all.filter(l => {
+      if (filtroFornecedor !== 'todos' && (filtroFornecedor === 'sem-fornecedor' ? !!l.fornecedor_id : l.fornecedor_id !== filtroFornecedor)) return false;
       if (filtroCat !== 'todas' && l.categoria_id !== filtroCat) return false;
       if (filtroStatus !== 'todos' && l.status_pagamento !== filtroStatus) return false;
       if (filtroOrigem !== 'todas' && l.origem_id !== filtroOrigem) return false;
@@ -86,7 +90,7 @@ export function TabLancamentos() {
       if (busca && !l.descricao.toLowerCase().includes(busca.toLowerCase())) return false;
       return true;
     });
-  }, [all, filtroCat, filtroStatus, filtroOrigem, busca, dataIniISO, dataFimISO]);
+  }, [all, filtroFornecedor, filtroCat, filtroStatus, filtroOrigem, busca, dataIniISO, dataFimISO]);
 
   const entradas = filtered.filter(l => l.tipo === 'entrada');
   const saidas = filtered.filter(l => l.tipo === 'saida');
@@ -101,7 +105,8 @@ export function TabLancamentos() {
       const key = cat?.id || 'sem-cat';
       const nome = cat?.nome || 'Sem categoria';
       if (!m.has(key)) m.set(key, { nome, itens: [], total: 0 });
-      const g = m.get(key)!;
+      const g = m.get(key);
+      if (!g) continue;
       g.itens.push(l);
       g.total += Number(l.valor_realizado || 0);
     }
@@ -208,6 +213,7 @@ export function TabLancamentos() {
             <Search className="w-4 h-4 absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground" />
             <Input placeholder="Buscar descrição..." value={busca} onChange={e => setBusca(e.target.value)} className="pl-8 bg-card border-border" />
           </div>
+          <Select value={filtroFornecedor} onValueChange={setFiltroFornecedor}><SelectTrigger aria-label="Filtrar por fornecedor" className="w-[200px] bg-card"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="todos">Todos fornecedores</SelectItem><SelectItem value="sem-fornecedor">Sem fornecedor</SelectItem>{fornecedores.map(f => <SelectItem key={f.id} value={f.id}>{f.nome}</SelectItem>)}</SelectContent></Select>
           <Select value={filtroCat} onValueChange={setFiltroCat}>
             <SelectTrigger className="w-[160px] bg-card border-border"><SelectValue placeholder="Categoria" /></SelectTrigger>
             <SelectContent>

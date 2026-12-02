@@ -1,3 +1,4 @@
+import { todaySP } from '@/lib/dates';
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -19,12 +20,14 @@ import { startOfMonth, endOfMonth, format } from 'date-fns';
 import { toast } from 'sonner';
 
 interface RecorrenciaRow {
+  fornecedor_id: string | null;
   id: string;
   frequencia: string;
   data_inicio: string;
   data_fim: string | null;
 }
 interface LancamentoRow {
+  fornecedor_id: string | null;
   id: string;
   tipo: string;
   data: string;
@@ -59,7 +62,7 @@ export default function Recorrencias() {
 
   const monthStart = format(startOfMonth(month), 'yyyy-MM-dd');
   const monthEnd = format(endOfMonth(month), 'yyyy-MM-dd');
-  const today = format(new Date(), 'yyyy-MM-dd');
+  const today = todaySP();
 
   const [editing, setEditing] = useState<RecorrenciaItem | null>(null);
   const [deleting, setDeleting] = useState<RecorrenciaItem | null>(null);
@@ -83,7 +86,7 @@ export default function Recorrencias() {
 
       const { data: lancs, error: lancErr } = await supabase
         .from('financeiro_lancamentos')
-        .select('id,tipo,data,descricao,observacoes,categoria_id,origem_id,valor_previsto,recorrencia_id')
+        .select('id,tipo,data,descricao,observacoes,categoria_id,origem_id,valor_previsto,recorrencia_id,fornecedor_id')
         .in('recorrencia_id', ids)
         .eq('tipo', 'saida')
         .gte('data', today)
@@ -94,7 +97,7 @@ export default function Recorrencias() {
       for (const l of (lancs || []) as LancamentoRow[]) {
         if (l.categoria_id && catFaturadosIds.has(l.categoria_id)) continue;
         if (!byRec.has(l.recorrencia_id)) byRec.set(l.recorrencia_id, []);
-        byRec.get(l.recorrencia_id)!.push(l);
+        byRec.get(l.recorrencia_id)?.push(l);
       }
 
       const mesAtual: RecorrenciaItem[] = [];
