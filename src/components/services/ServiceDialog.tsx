@@ -906,6 +906,13 @@ export function ServiceDialog({ open, serviceId, defaultClienteCpf, initialStatu
                 </Button>
               </>
             )}
+
+            {/* Edit finalizado/cancelado */}
+            {isEdit && !isOrcamento && !isEmProgresso && (
+              <Button onClick={() => handleSave()} disabled={loading} className="w-full sm:w-auto">
+                {loading ? 'Salvando...' : 'Salvar'}
+              </Button>
+            )}
           </div>
         </div>
 
