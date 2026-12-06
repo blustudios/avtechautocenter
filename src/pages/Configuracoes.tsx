@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { Settings, CreditCard, Car, ChevronRight, Bell, DollarSign, Circle } from 'lucide-react';
+import { Settings, CreditCard, Car, ChevronRight, Bell, DollarSign, Circle, Plug } from 'lucide-react';
 
 const items = [
   {
@@ -31,6 +31,12 @@ const items = [
     description: 'Gerencie categorias de saída, origens de pagamento e formas de pagamento de custos.',
     icon: DollarSign,
     path: '/configuracoes/financeiro',
+  },
+  {
+    title: 'Integrações',
+    description: 'Banco Inter (API) e importação de extratos por e-mail.',
+    icon: Plug,
+    path: '/configuracoes/integracoes',
   },
 ];
 

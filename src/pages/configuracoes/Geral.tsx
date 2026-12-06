@@ -7,7 +7,6 @@ import { Switch } from '@/components/ui/switch';
 import { CurrencyInput } from '@/components/ui/currency-input';
 import { ArrowLeft, Settings, AlertTriangle } from 'lucide-react';
 import { toast } from 'sonner';
-import { EmailInboundConfig } from '@/components/configuracoes/EmailInboundConfig';
 
 const CHAVE = 'aviso_cadastro_cliente';
 
@@ -105,7 +104,6 @@ export default function ConfigGeral() {
           </Button>
         </div>
       </div>
-      <EmailInboundConfig />
     </div>
   );
 }

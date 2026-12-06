@@ -295,6 +295,43 @@ export function ServiceDialog({ open, serviceId, defaultClienteCpf, initialStatu
     });
   };
 
+  /** Unlinks reconciliation of changed/removed costs (open days only); false when a cost is locked by a closed day. */
+  const desfazerCustosAlterados = async (diasConc: string[]): Promise<boolean> => {
+    const custosAtuais = new Map(custos.filter(c => c.id && c.item.trim()).map(c => [c.id!, c]));
+    const custosMud = Object.entries(custoOrig).filter(([cid, o]) => { const a = custosAtuais.get(cid); return !a || custoMudou(o, a); }).map(([cid]) => cid);
+    const cTrav = custosMud.find(cid => custoConc[cid]?.fechado);
+    if (cTrav) { toast.error(`Custo conciliado no fechamento de ${custoConc[cTrav].data.split('-').reverse().slice(0, 2).join('/')} (dia fechado). Reabra o dia para alterar.`); return false; }
+    const cComVinc = custosMud.filter(cid => custoConc[cid]);
+    custosMud.forEach(cid => { const o = custoOrig[cid]; if (o.data_compra) diasConc.push(o.data_compra); const a = custosAtuais.get(cid); if (a?.data_compra) diasConc.push(a.data_compra); });
+    cComVinc.forEach(cid => diasConc.push(custoConc[cid].data));
+    if (cComVinc.length) {
+      const { data: ds, error } = await supabase.rpc('desfazer_conciliacao_refs' as any, { p_ref_tipo: 'servico_custo', p_ids: cComVinc });
+      if (error) { toast.error(`Custos: ${error.message}`); return false; }
+      ((ds as any[]) || []).forEach(x => diasConc.push(typeof x === 'string' ? x : x.desfazer_conciliacao_refs));
+    }
+    return true;
+  };
+
+  /** Saves costs by id: update existing, insert new, delete only removed ones. */
+  const salvarCustosPorId = async (id: string) => {
+    const validCustos = custos.filter(c => c.item.trim());
+    const manter = validCustos.filter(c => c.id).map(c => c.id!);
+    const remover = Object.keys(custoOrig).filter(cid => !manter.includes(cid));
+    const row = (c: typeof custos[number]) => ({
+      servico_id: id, item: c.item, quantidade: parseFloat(c.quantidade) || 1,
+      fornecedor_id: c.fornecedor_id || null, valor: parseFloat(c.valor) || 0,
+      data_compra: c.data_compra || null, forma_pagamento: c.forma_pagamento || 'Débito',
+    });
+    const ops: PromiseLike<any>[] = [];
+    if (remover.length) ops.push(supabase.from('servicos_custos').delete().in('id', remover));
+    validCustos.filter(c => isEdit && c.id).forEach(c => ops.push(supabase.from('servicos_custos').update(row(c)).eq('id', c.id!)));
+    const novos = validCustos.filter(c => !(isEdit && c.id));
+    if (novos.length) ops.push(supabase.from('servicos_custos').insert(novos.map(row)));
+    const res = await Promise.all(ops);
+    const err = res.find((r: any) => r?.error)?.error;
+    if (err) throw err;
+  };
+
   const handleSave = async (finalizeAfter = false) => {
     // Validate payments flagged as Pago (skip for orçamento)
     if (!isOrcamento && !finalizeAfter) {
@@ -337,18 +374,7 @@ export function ServiceDialog({ open, serviceId, defaultClienteCpf, initialStatu
           if (error) { toast.error(error.message); setLoading(false); return; }
           ((ds as any[]) || []).forEach(x => diasConc.push(typeof x === 'string' ? x : x.desfazer_conciliacao_refs));
         }
-        const custosAtuais = new Map(custos.filter(c => c.id && c.item.trim()).map(c => [c.id!, c]));
-        const custosMud = Object.entries(custoOrig).filter(([cid, o]) => { const a = custosAtuais.get(cid); return !a || custoMudou(o, a); }).map(([cid]) => cid);
-        const cTrav = custosMud.find(cid => custoConc[cid]?.fechado);
-        if (cTrav) { toast.error(`Custo conciliado no fechamento de ${custoConc[cTrav].data.split('-').reverse().slice(0, 2).join('/')} (dia fechado). Reabra o dia para alterar.`); setLoading(false); return; }
-        const cComVinc = custosMud.filter(cid => custoConc[cid]);
-        custosMud.forEach(cid => { const o = custoOrig[cid]; if (o.data_compra) diasConc.push(o.data_compra); const a = custosAtuais.get(cid); if (a?.data_compra) diasConc.push(a.data_compra); });
-        cComVinc.forEach(cid => diasConc.push(custoConc[cid].data));
-        if (cComVinc.length) {
-          const { data: ds, error } = await supabase.rpc('desfazer_conciliacao_refs' as any, { p_ref_tipo: 'servico_custo', p_ids: cComVinc });
-          if (error) { toast.error(`Custos: ${error.message}`); setLoading(false); return; }
-          ((ds as any[]) || []).forEach(x => diasConc.push(typeof x === 'string' ? x : x.desfazer_conciliacao_refs));
-        }
+        if (!(await desfazerCustosAlterados(diasConc))) { setLoading(false); return; }
       }
 
       let id = form.id;
@@ -515,6 +541,8 @@ export function ServiceDialog({ open, serviceId, defaultClienteCpf, initialStatu
     // Save with status change
     setLoading(true);
     try {
+      const diasExec: string[] = [];
+      if (isEdit && !(await desfazerCustosAlterados(diasExec))) { setLoading(false); return; }
       let id = form.id;
       if (!isEdit) {
         const { data } = await supabase.rpc('generate_service_id');
@@ -554,17 +582,11 @@ export function ServiceDialog({ open, serviceId, defaultClienteCpf, initialStatu
       if (validItens.length) {
         await supabase.from('servicos_itens').insert(validItens.map((i, idx) => ({ servico_id: id, descricao: i.descricao, ordem: idx })));
       }
-      // Save custos
-      if (isEdit) await supabase.from('servicos_custos').delete().eq('servico_id', id);
-      const validCustos = custos.filter(c => c.item.trim());
-      if (validCustos.length) {
-        await supabase.from('servicos_custos').insert(validCustos.map(c => ({
-          servico_id: id, item: c.item, quantidade: parseFloat(c.quantidade) || 1,
-          fornecedor_id: c.fornecedor_id || null, valor: parseFloat(c.valor) || 0,
-          data_compra: c.data_compra || null, forma_pagamento: c.forma_pagamento || 'Débito',
-        })));
-      }
+      // Save custos by id (same as handleSave), then reprocess touched days
+      await salvarCustosPorId(id);
       await syncSaquesCusto(id);
+      const dsExec = [...new Set(diasExec.filter(Boolean))].sort();
+      if (dsExec.length) await reprocessar(dsExec[0], dsExec[dsExec.length - 1]).catch(() => toast.warning('Salvo, mas o reprocessamento da conciliação falhou'));
       toast.success('Serviço iniciado!');
       onClose();
     } catch {

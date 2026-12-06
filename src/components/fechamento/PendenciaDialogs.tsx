@@ -28,19 +28,21 @@ function useInvalidar() {
   return () => { qc.invalidateQueries({ queryKey: ['fechamento'] }); qc.invalidateQueries({ queryKey: ['fin'] }); };
 }
 
-export function VincularDialog({ p, onClose }: { p: Pendencia | null; onClose: () => void }) {
-  if (p && p.ref_tipo === 'extrato_linha' && Number(p.valor) > 0) return <VincularEntradaDialog p={p} onClose={onClose} />;
-  return <VincularSimplesDialog p={p} onClose={onClose} />;
+export interface PreSelecao { ref_tipo: string; ref_id: string; valor: number; rotulo: string }
+/** `pre` opens the dialog with a suggested candidate already selected. */
+export function VincularDialog({ p, onClose, pre }: { p: Pendencia | null; onClose: () => void; pre?: PreSelecao | null }) {
+  if (p && p.ref_tipo === 'extrato_linha' && Number(p.valor) > 0 && (!pre || pre.ref_tipo === 'servico_pagamento')) return <VincularEntradaDialog p={p} onClose={onClose} pre={pre} />;
+  return <VincularSimplesDialog p={p} onClose={onClose} pre={pre} />;
 }
 
 interface PagCand { id: string; tipo: string; valor: number; data: string; servico_id: string; cliente: string | null; bate: boolean; }
 
 /** Incoming line ↔ one or more unlinked service payments; enabled only when the selected sum is within R$ 0,05. */
-function VincularEntradaDialog({ p, onClose }: { p: Pendencia; onClose: () => void }) {
+function VincularEntradaDialog({ p, onClose, pre }: { p: Pendencia; onClose: () => void; pre?: PreSelecao | null }) {
   const invalidar = useInvalidar();
-  const [todosTipos, setTodosTipos] = useState(false);
+  const [todosTipos, setTodosTipos] = useState(!!pre);
   const [busca, setBusca] = useState('');
-  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [sel, setSel] = useState<Set<string>>(new Set(pre ? [pre.ref_id] : []));
   const [saving, setSaving] = useState(false);
   const alvo = Number(p.valor);
   const { data, isLoading } = useQuery({
@@ -104,13 +106,15 @@ function VincularEntradaDialog({ p, onClose }: { p: Pendencia; onClose: () => vo
   </Dialog>;
 }
 
-function VincularSimplesDialog({ p, onClose }: { p: Pendencia | null; onClose: () => void }) {
+function VincularSimplesDialog({ p, onClose, pre }: { p: Pendencia | null; onClose: () => void; pre?: PreSelecao | null }) {
   const invalidar = useInvalidar();
   const [valor, setValor] = useState('0');
   const [janela, setJanela] = useState(7);
   const [sel, setSel] = useState<Candidato | null>(null);
   const [saving, setSaving] = useState(false);
-  useEffect(() => { if (p) { setValor(String(Math.abs(Number(p.valor)))); setSel(null); setJanela(7); } }, [p]);
+  useEffect(() => {
+    if (p) { setValor(String(Math.abs(Number(p.valor)))); setJanela(7); setSel(pre ? { ref_tipo: pre.ref_tipo, ref_id: pre.ref_id, data: null, descricao: `Sugestão: ${pre.rotulo}`, valor: pre.valor } : null); }
+  }, [p, pre]);
   const v = parseFloat(valor) || 0;
   const doExtrato = p?.ref_tipo === 'extrato_linha';
   const { data: cands = [], isLoading } = useQuery({
@@ -161,6 +165,7 @@ function VincularSimplesDialog({ p, onClose }: { p: Pendencia | null; onClose: (
     <DialogContent className="max-w-lg bg-popover border-border">
       <DialogHeader><DialogTitle>Vincular {doExtrato ? 'a um registro da plataforma' : 'a uma linha do extrato'}</DialogTitle></DialogHeader>
       {p && <p className="text-sm text-muted-foreground">{br(p.data)} · {p.descricao} · {formatCurrency(Number(p.valor))}</p>}
+      {pre && sel?.ref_id === pre.ref_id && <p className="rounded border border-primary bg-primary/10 p-2 text-sm">Selecionado: {pre.rotulo} · {formatCurrency(pre.valor)}</p>}
       <div className="grid grid-cols-2 gap-2">
         <div><Label>Valor (0 = qualquer)</Label><CurrencyInput value={valor} onChange={setValor} className="bg-card" /></div>
         <div><Label htmlFor="janela">Janela (± dias)</Label><Input id="janela" type="number" min={0} max={60} value={janela} onChange={e => setJanela(Math.max(0, Number(e.target.value) || 0))} className="bg-card" /></div>

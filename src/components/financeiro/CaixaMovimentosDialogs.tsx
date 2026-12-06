@@ -15,10 +15,11 @@ import { CurrencyInput } from '@/components/ui/currency-input';
 import { formatCurrency } from '@/lib/format';
 import { formatDateBR } from '@/lib/financeiro/dates';
 import { toast } from 'sonner';
+import { todaySP } from '@/lib/dates';
 import { addMovimento, deleteMovimento, updateMovimento, validarEdicaoMovimento, Movimento } from '@/lib/financeiro/caixaMovimentos';
 
 const db = supabase as any;
-const today = () => format(new Date(), 'yyyy-MM-dd');
+const today = () => todaySP();
 
 export function useMovimentos(mesRef: string, enabled: boolean) {
   return useQuery({
@@ -35,23 +36,25 @@ export function useMovimentos(mesRef: string, enabled: boolean) {
 
 interface BaseProps { open: boolean; onOpenChange: (o: boolean) => void; mesRef: string; }
 
-export function DepositarDialog({ open, onOpenChange, mesRef }: BaseProps) {
+/** `dia` limits the list to cash payments of that day and dates the deposit on it (used by the closing screen). */
+export function DepositarDialog({ open, onOpenChange, mesRef, dia }: BaseProps & { dia?: string }) {
+  const dataMov = () => dia ?? today();
   const qc = useQueryClient();
   const [valor, setValor] = useState('0');
   const [desc, setDesc] = useState('');
   const [busy, setBusy] = useState(false);
 
   const { data: pendentes, isLoading } = useQuery({
-    queryKey: ['fin', 'caixa-pend', mesRef],
+    queryKey: ['fin', 'caixa-pend', mesRef, dia ?? null],
     enabled: open,
     queryFn: async () => {
       const inicio = `${mesRef.slice(0, 7)}-01`;
       const fim = format(addMonths(new Date(`${inicio}T00:00:00`), 1), 'yyyy-MM-dd');
-      const { data: pags, error } = await supabase.from('servicos_pagamentos')
+      let q = supabase.from('servicos_pagamentos')
         .select('id, valor, data_pagamento, servico_id, servicos!inner(status, cliente_cpf, carro_placa, carro_placa_livre, clientes(nome))')
-        .eq('tipo', 'Dinheiro').eq('pago', true)
-        .gte('data_pagamento', inicio).lt('data_pagamento', fim)
-        .order('data_pagamento', { ascending: false });
+        .eq('tipo', 'Dinheiro').eq('pago', true);
+      q = dia ? q.eq('data_pagamento', dia) : q.gte('data_pagamento', inicio).lt('data_pagamento', fim);
+      const { data: pags, error } = await q.order('data_pagamento', { ascending: false });
       if (error) throw error;
       const { data: usados } = await db.from('financeiro_caixa_movimentos').select('servico_pagamento_id').not('servico_pagamento_id', 'is', null);
       const set = new Set((usados || []).map((u: any) => u.servico_pagamento_id));
@@ -66,7 +69,7 @@ export function DepositarDialog({ open, onOpenChange, mesRef }: BaseProps) {
     try {
       const s = p.servicos;
       await addMovimento({
-        mes_referencia: mesRef, data: today(), tipo: 'deposito', valor: Number(p.valor),
+        mes_referencia: mesRef, data: dataMov(), tipo: 'deposito', valor: Number(p.valor),
         descricao: `Serviço ${p.servico_id}${s?.clientes?.nome ? ' - ' + s.clientes.nome : ''}`,
         servico_pagamento_id: p.id, servico_id: p.servico_id, origem: 'servico_pagamento',
       });
@@ -80,7 +83,7 @@ export function DepositarDialog({ open, onOpenChange, mesRef }: BaseProps) {
     if (!desc.trim()) return toast.error('Descrição obrigatória');
     setBusy(true);
     try {
-      await addMovimento({ mes_referencia: mesRef, data: today(), tipo: 'deposito', valor: v, descricao: desc.trim(), servico_pagamento_id: null, servico_id: null });
+      await addMovimento({ mes_referencia: mesRef, data: dataMov(), tipo: 'deposito', valor: v, descricao: desc.trim(), servico_pagamento_id: null, servico_id: null });
       toast.success('Entrada registrada'); setValor('0'); setDesc(''); done(); onOpenChange(false);
     } catch (e: any) { toast.error(e?.message || 'Erro'); } finally { setBusy(false); }
   };

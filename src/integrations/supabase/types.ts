@@ -1376,6 +1376,20 @@ export type Database = {
         ComputedFields: never
         Relationships: []
       }
+      vw_fechamento_movimento_dia: {
+        Row: {
+          data: string | null
+          tem_caixa: boolean | null
+          tem_extrato: boolean | null
+          tem_inter: boolean | null
+          tem_lancamento: boolean | null
+          tem_pagamento: boolean | null
+          tem_pagamento_stone: boolean | null
+          tem_stone_vendas: boolean | null
+        }
+        ComputedFields: never
+        Relationships: []
+      }
       vw_fechamento_resumo_dia: {
         Row: {
           cartoes_esperado: number | null
