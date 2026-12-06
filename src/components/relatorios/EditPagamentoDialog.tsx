@@ -14,6 +14,7 @@ import {
   type MaquininhaRef, type TaxaRef,
 } from '@/lib/payments';
 import { toast } from 'sonner';
+import { reprocessar } from '@/lib/conciliacao/servico';
 
 interface Maquininha extends MaquininhaRef { id: string; nome: string; taxa_pix_maquina: number }
 interface Bandeira { id: string; nome: string; maquininha_id: string }
@@ -40,6 +41,7 @@ export function EditPagamentoDialog({ pagamentoId, open, onClose, onSaved }: Pro
   const [valor, setValor] = useState('0');
   const [dataPagamento, setDataPagamento] = useState('');
   const [pago, setPago] = useState(false);
+  const [dataOriginal, setDataOriginal] = useState('');
 
   useEffect(() => {
     if (!open || !pagamentoId) return;
@@ -64,6 +66,7 @@ export function EditPagamentoDialog({ pagamentoId, open, onClose, onSaved }: Pro
         setParcelas(pg.parcelas ? String(pg.parcelas) : '');
         setValor(String(pg.valor ?? '0'));
         setDataPagamento(pg.data_pagamento || '');
+        setDataOriginal(pg.data_pagamento || '');
         setPago(!!pg.pago);
       }
       setLoading(false);
@@ -98,6 +101,8 @@ export function EditPagamentoDialog({ pagamentoId, open, onClose, onSaved }: Pro
     if (!pagamentoId) return;
     setSaving(true);
     try {
+      const { data: vs } = await supabase.from('conciliacao_vinculos').select('extrato_linhas(data)').eq('ref_tipo', 'servico_pagamento').eq('ref_id', pagamentoId);
+      const dias = [dataOriginal, dataPagamento, ...((vs || []) as any[]).map(v => v.extrato_linhas?.data)].filter(Boolean).sort();
       const { error: updErr } = await supabase
         .from('servicos_pagamentos')
         .update({
@@ -136,6 +141,7 @@ export function EditPagamentoDialog({ pagamentoId, open, onClose, onSaved }: Pro
         valor_novo: `Pagamento ${pagamentoId.slice(0, 8)} editado (${tipo} • ${formatCurrency(valorNum)} • ${pago ? 'Pago' : 'Pendente'})`,
       });
 
+      if (dias.length) await reprocessar(dias[0], dias[dias.length - 1]).catch(() => toast.warning('Salvo, mas o reprocessamento da conciliação falhou'));
       toast.success('Pagamento atualizado');
       onSaved();
       onClose();

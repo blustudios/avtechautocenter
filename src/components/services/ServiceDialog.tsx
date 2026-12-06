@@ -2,6 +2,7 @@ import { reprocessar } from '@/lib/conciliacao/servico';
 import { todaySP, resolveDataEncerramento } from '@/lib/dates';
 import { FormaPagamentoCustoSelect } from '@/components/financeiro/FormaPagamentoCustoSelect';
 import { syncSaquesCusto } from '@/lib/financeiro/custoCaixa';
+import { custoMudou, type CustoConcCampos } from '@/lib/custosServico';
 import { useState, useEffect, useMemo } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -85,8 +86,10 @@ export function ServiceDialog({ open, serviceId, defaultClienteCpf, initialStatu
   const [pagamentos, setPagamentos] = useState<{
     id?: string; tipo: string; maquininha_id: string; bandeira_id: string; parcelas: string; valor: string; data_pagamento: string; pago: boolean;
   }[]>([]);
+  const [custoOrig, setCustoOrig] = useState<Record<string, CustoConcCampos>>({});
+  const [custoConc, setCustoConc] = useState<Record<string, { data: string; fechado: boolean }>>({});
   const [custos, setCustos] = useState<{
-    item: string; quantidade: string; fornecedor_id: string; valor: string; data_compra: string; forma_pagamento: string;
+    id?: string; item: string; quantidade: string; fornecedor_id: string; valor: string; data_compra: string; forma_pagamento: string;
   }[]>([]);
   const [showDateField, setShowDateField] = useState<Record<number, boolean>>({});
 
@@ -160,8 +163,16 @@ export function ServiceDialog({ open, serviceId, defaultClienteCpf, initialStatu
             data_pagamento: p.data_pagamento || '', pago: p.pago ?? false,
           })));
           const { data: ct } = await supabase.from('servicos_custos').select('*').eq('servico_id', serviceId);
+          setCustoOrig(Object.fromEntries((ct || []).map((c: any) => [c.id, { valor: Number(c.valor), quantidade: Number(c.quantidade) || 1, data_compra: c.data_compra || '', forma_pagamento: c.forma_pagamento || 'Débito', fornecedor_id: c.fornecedor_id || '' }])));
+          if (ct?.length) {
+            const { data: vs } = await supabase.from('conciliacao_vinculos').select('ref_id, extrato_linhas(data)').eq('ref_tipo', 'servico_custo').in('ref_id', ct.map((c: any) => c.id));
+            const datas = [...new Set((vs || []).map((v: any) => v.extrato_linhas?.data).filter(Boolean))];
+            const { data: fech } = datas.length ? await supabase.from('fechamentos_dia').select('data').eq('status', 'fechado').in('data', datas) : { data: [] as any[] };
+            const fset = new Set((fech || []).map((f: any) => f.data));
+            setCustoConc(Object.fromEntries((vs || []).filter((v: any) => v.extrato_linhas?.data).map((v: any) => [v.ref_id, { data: v.extrato_linhas.data, fechado: fset.has(v.extrato_linhas.data) }])));
+          } else setCustoConc({});
           if (ct?.length) setCustos(ct.map((c: any) => ({
-            item: c.item, quantidade: String(c.quantidade),
+            id: c.id, item: c.item, quantidade: String(c.quantidade),
             fornecedor_id: c.fornecedor_id || '', valor: String(c.valor),
             data_compra: c.data_compra || '', forma_pagamento: c.forma_pagamento || 'Débito',
           })));
@@ -326,12 +337,17 @@ export function ServiceDialog({ open, serviceId, defaultClienteCpf, initialStatu
           if (error) { toast.error(error.message); setLoading(false); return; }
           ((ds as any[]) || []).forEach(x => diasConc.push(typeof x === 'string' ? x : x.desfazer_conciliacao_refs));
         }
-        const { data: cIds } = await supabase.from('servicos_custos').select('id, data_compra').eq('servico_id', form.id);
-        if (cIds?.length) {
-          const { data: ds, error } = await supabase.rpc('desfazer_conciliacao_refs' as any, { p_ref_tipo: 'servico_custo', p_ids: cIds.map(c => c.id) });
+        const custosAtuais = new Map(custos.filter(c => c.id && c.item.trim()).map(c => [c.id!, c]));
+        const custosMud = Object.entries(custoOrig).filter(([cid, o]) => { const a = custosAtuais.get(cid); return !a || custoMudou(o, a); }).map(([cid]) => cid);
+        const cTrav = custosMud.find(cid => custoConc[cid]?.fechado);
+        if (cTrav) { toast.error(`Custo conciliado no fechamento de ${custoConc[cTrav].data.split('-').reverse().slice(0, 2).join('/')} (dia fechado). Reabra o dia para alterar.`); setLoading(false); return; }
+        const cComVinc = custosMud.filter(cid => custoConc[cid]);
+        custosMud.forEach(cid => { const o = custoOrig[cid]; if (o.data_compra) diasConc.push(o.data_compra); const a = custosAtuais.get(cid); if (a?.data_compra) diasConc.push(a.data_compra); });
+        cComVinc.forEach(cid => diasConc.push(custoConc[cid].data));
+        if (cComVinc.length) {
+          const { data: ds, error } = await supabase.rpc('desfazer_conciliacao_refs' as any, { p_ref_tipo: 'servico_custo', p_ids: cComVinc });
           if (error) { toast.error(`Custos: ${error.message}`); setLoading(false); return; }
           ((ds as any[]) || []).forEach(x => diasConc.push(typeof x === 'string' ? x : x.desfazer_conciliacao_refs));
-          if ((ds as any[])?.length) cIds.forEach(c => c.data_compra && diasConc.push(c.data_compra));
         }
       }
 
@@ -380,10 +396,12 @@ export function ServiceDialog({ open, serviceId, defaultClienteCpf, initialStatu
         // Parallel deletes for itens, pagamentos, custos
         const manter = isOrcamento ? [] : pagamentos.filter(p => p.id && p.tipo && parseFloat(p.valor)).map(p => p.id!);
         const remover = Object.keys(pagOrig).filter(pid => !manter.includes(pid));
+        const manterCustos = custos.filter(c => c.id && c.item.trim()).map(c => c.id!);
+        const removerCustos = Object.keys(custoOrig).filter(cid => !manterCustos.includes(cid));
         const [, , , pneusRes] = await Promise.all([
           supabase.from('servicos_itens').delete().eq('servico_id', id),
           remover.length ? supabase.from('servicos_pagamentos').delete().in('id', remover) : Promise.resolve(null),
-          supabase.from('servicos_custos').delete().eq('servico_id', id),
+          removerCustos.length ? supabase.from('servicos_custos').delete().in('id', removerCustos) : Promise.resolve(null),
           supabase.from('servicos_pneus').select('*').eq('servico_id', id),
         ]);
         const oldPneus = pneusRes.data;
@@ -431,13 +449,14 @@ export function ServiceDialog({ open, serviceId, defaultClienteCpf, initialStatu
           data_pagamento: p.data_pagamento || null, pago: p.pago,
         }))).select());
       }
-      if (validCustos.length) {
-        insertOps.push(supabase.from('servicos_custos').insert(validCustos.map(c => ({
-          servico_id: id, item: c.item, quantidade: parseFloat(c.quantidade) || 1,
-          fornecedor_id: c.fornecedor_id || null, valor: parseFloat(c.valor) || 0,
-          data_compra: c.data_compra || null, forma_pagamento: c.forma_pagamento || 'Débito',
-        }))).select());
-      }
+      const custoRow = (c: typeof custos[number]) => ({
+        servico_id: id, item: c.item, quantidade: parseFloat(c.quantidade) || 1,
+        fornecedor_id: c.fornecedor_id || null, valor: parseFloat(c.valor) || 0,
+        data_compra: c.data_compra || null, forma_pagamento: c.forma_pagamento || 'Débito',
+      });
+      validCustos.filter(c => isEdit && c.id).forEach(c => insertOps.push(supabase.from('servicos_custos').update(custoRow(c)).eq('id', c.id!).select()));
+      const novosCustos = validCustos.filter(c => !(isEdit && c.id));
+      if (novosCustos.length) insertOps.push(supabase.from('servicos_custos').insert(novosCustos.map(custoRow)).select());
       if (pneusServico.length) {
         // Snapshot: preserva marca/medidas mesmo se o pneu for excluído do estoque depois
         const { data: snapRows } = await supabase.from('estoque_pneus')
@@ -457,7 +476,9 @@ export function ServiceDialog({ open, serviceId, defaultClienteCpf, initialStatu
           };
         })).select());
       }
-      await Promise.all(insertOps);
+      const opRes = await Promise.all(insertOps);
+      const opErr = opRes.find((r: any) => r?.error)?.error;
+      if (opErr) toast.error(`Erro ao salvar: ${opErr.message}`);
       await syncSaquesCusto(id);
       const dsOrd = [...new Set(diasConc.filter(Boolean))].sort();
       if (dsOrd.length) await reprocessar(dsOrd[0], dsOrd[dsOrd.length - 1]).catch(() => toast.warning('Salvo, mas o reprocessamento da conciliação falhou'));
@@ -781,7 +802,10 @@ export function ServiceDialog({ open, serviceId, defaultClienteCpf, initialStatu
             ) : (
               <>
                 {custos.map((c, i) => (
-                  <div key={i} className="bg-card border border-border rounded-lg p-3 space-y-2">
+                  <fieldset key={i} disabled={!!(c.id && custoConc[c.id]?.fechado)} className="bg-card border border-border rounded-lg p-3 space-y-2 disabled:opacity-70">
+                    {c.id && custoConc[c.id]?.fechado && (
+                      <p className="text-xs text-muted-foreground">🔒 Conciliado no fechamento de {custoConc[c.id].data.split('-').reverse().slice(0, 2).join('/')} (dia fechado). Reabra o dia para alterar.</p>
+                    )}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <Input value={c.item} onChange={e => { const n = [...custos]; n[i].item = e.target.value; setCustos(n); }}
                         placeholder="Item" className="bg-background border-border" />
@@ -815,7 +839,7 @@ export function ServiceDialog({ open, serviceId, defaultClienteCpf, initialStatu
                     <Button variant="ghost" size="sm" onClick={() => setCustos(custos.filter((_, j) => j !== i))}>
                       <X className="w-4 h-4 mr-1" /> Remover
                     </Button>
-                  </div>
+                  </fieldset>
                 ))}
                 <Button variant="ghost" size="sm" onClick={() => setCustos([...custos, { item: '', quantidade: '1', fornecedor_id: '', valor: '', data_compra: '', forma_pagamento: 'Débito' }])}>
                   <Plus className="w-4 h-4 mr-1" /> Adicionar Custo

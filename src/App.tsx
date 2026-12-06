@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Route, Routes, Navigate } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
+import { VersionGuard } from "@/components/VersionGuard";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider, useAuth } from "@/hooks/useAuth";
 import { AppLayout } from "@/components/AppLayout";
@@ -82,6 +83,7 @@ const App = () => (
         <GlobalLoadingOverlay />
         <AuthProvider>
           <BrowserRouter>
+            <VersionGuard />
             <Routes>
               <Route path="/login" element={<AuthGate />} />
               <Route path="/*" element={<ProtectedRoutes />} />
