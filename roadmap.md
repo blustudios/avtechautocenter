@@ -25,3 +25,11 @@
   - Código lido: 76 operações em Fechamento/pendências, Serviços/atribuição de cliente, relatórios de custo/pagamento, Caixa, lançamentos/baixas/recorrências, Clientes/veículos, Estoque, configurações financeiras/formas de custo/maquininhas/marcas/modelos e importações Inter/e-mail; todas já têm filtro.
   - Funções lidas: importar_extrato_linhas, desfazer_conciliacao_refs e excluir_servico corrigidas; aplicar_conciliacao, marcar_parcela_paga, recalc_valor_medio_pneu e salvar_fornecedor_com_apelidos já conformes. Comparação confirmou restante idêntico.
 - [ ] Confirmar gravação na sincronização Inter — chamada tentada, bloqueada por 401 sem sessão autorizada na prévia do Supabase externo; requer executar Sincronizar com login na aplicação.
+
+# Três entregas — Saídas, e-mail e Extratos
+- [ ] RPCs atômicas de vínculo/ajuste/reversão e consulta paginada de extratos.
+- [ ] Regras de custo dividido/soma, apelidos por palavras e testes.
+- [ ] Vincular saídas múltiplas, insumos/diferenças e fornecedor obrigatório nos custos.
+- [ ] E-mail: três importações e histórico paginado.
+- [ ] Tela Extratos com filtros, totais, vínculos e ações seguras.
+- [ ] Testes, checagem de tipos, conferência no navegador e commit.
