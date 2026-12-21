@@ -1439,6 +1439,10 @@ export type Database = {
       }
       excluir_servico: { Args: { p_id: string }; Returns: string[] }
       generate_service_id: { Args: Record<PropertyKey, never>; Returns: string }
+      ignorar_linha_extrato: {
+        Args: { p_id: string; p_motivo: string }
+        Returns: undefined
+      }
       importar_extrato_linhas: {
         Args: { p_arquivo_id: string; p_linhas: Json }
         Returns: {

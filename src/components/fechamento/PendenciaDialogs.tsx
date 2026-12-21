@@ -195,7 +195,7 @@ export function IgnorarDialog({ p, onClose }: { p: Pendencia | null; onClose: ()
     setSaving(true);
     try {
       if (p.ref_tipo === 'extrato_linha') {
-        const { error } = await supabase.from('extrato_linhas').update({ status: 'ignorado', motivo_ignorado: motivo.trim() }).eq('id', p.ref_id);
+        const { error } = await supabase.rpc('ignorar_linha_extrato', { p_id: p.ref_id, p_motivo: motivo.trim() });
         if (error) throw error;
       } else await vincularManual(null, p.ref_tipo, p.ref_id, Number(p.valor), 'ignorado', motivo.trim());
       toast.success('Pendência ignorada'); invalidar(); onClose();
