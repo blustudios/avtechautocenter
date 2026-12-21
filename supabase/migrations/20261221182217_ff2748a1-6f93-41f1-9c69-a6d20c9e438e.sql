@@ -1,0 +1,1 @@
+DO $$ DECLARE d text; BEGIN SELECT pg_get_functiondef('public.vincular_saidas(uuid[],jsonb,text)'::regprocedure) INTO d; d:=replace(d, 'IF dif<=0 OR cardinality(p_linhas)<>1 THEN RAISE EXCEPTION ''Lançar diferença exige uma saída e diferença positiva''; END IF;', 'IF dif<=0 THEN RAISE EXCEPTION ''Lançar diferença exige diferença positiva''; END IF;'); EXECUTE d; END $$;

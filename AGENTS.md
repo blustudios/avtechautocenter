@@ -1,6 +1,6 @@
 - Cash (Dinheiro) balance from Oct/2026 is derived from financeiro_caixa_movimentos (previous month + deposits − withdrawals) and written to financeiro_caixa; older months stay manual. Why: auditable cash history without breaking past data.
 
-- Cash withdrawals from service costs (financeiro_caixa_movimentos.origem='custo') are derived: syncSaquesCusto(servicoId) deletes and recreates them after every cost save/delete. Why: ServiceDialog deletes and reinserts custos, so IDs are not stable.
+- syncSaquesCusto recreates cash withdrawals after cost save/delete; costs keep IDs. Why: auditable cash and stable refs.
 
 - Business dates (YYYY-MM-DD) use todaySP() from src/lib/dates.ts, never toISOString(). Why: UTC shifts the day after 21h in Brasília.
 
@@ -22,7 +22,7 @@
 - The extrato-email webhook (Postmark Inbound) authenticates with Basic Auth from secrets, is idempotent on integracao_execucoes(integracao, message_id), and answers 200 to Postmark except on auth failure (401). Why: no duplicate imports and no endless Postmark retries.
 - Open instalments (rule i, parcela_em_aberto) are only suggested in pendencia_info; payment + link happen only via the staff RPC marcar_parcela_paga, which refuses closed days. Why: never mark a bill paid without the user confirming.
 - Incoming Pix auto-links only when the payer name matches the OS client (nomesBatem) or the OS has no client; other clients become 'pix_nome_diferente' suggestions. Why: equal value+date alone linked the wrong customer.
-- Service payments are updated in place (id kept) when an OS is edited; changed/removed payments and reinserted costs first call desfazer_conciliacao_refs (refuses closed days), then the touched date range is reprocessed. Why: reconciliation links reference payment/cost ids.
+- OS save/start keeps payment/cost IDs; unlink changed/removed refs and reprocess touched dates. Why: protect reconciliation.
 - Service deletion goes through the atomic RPC excluir_servico (unlinks reconciliation, restores tyres, deletes children). Why: no orphan links and no partial deletes.
 - Services search uses RPC buscar_servicos (every word must match some field; values via valor_busca, mirrored in src/lib/buscaServicos.ts) and ignores the period filter. Why: find old services by client, plate, car, value or item.
 - From config_integracoes.stone_vendas_inicio Stone comes only from the sales report (origem 'stone_vendas', chave 'stone-venda|<id cobrança>', upserted when status/refund changes); the old Stone statement is dropped on/after it and its rules stop there. Why: the statement splits card settlements and hid unregistered sales.

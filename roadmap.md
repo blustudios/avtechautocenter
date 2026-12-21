@@ -27,9 +27,10 @@
 - [ ] Confirmar gravação na sincronização Inter — chamada tentada, bloqueada por 401 sem sessão autorizada na prévia do Supabase externo; requer executar Sincronizar com login na aplicação.
 
 # Três entregas — Saídas, e-mail e Extratos
-- [ ] RPCs atômicas de vínculo/ajuste/reversão e consulta paginada de extratos.
-- [ ] Regras de custo dividido/soma, apelidos por palavras e testes.
-- [ ] Vincular saídas múltiplas, insumos/diferenças e fornecedor obrigatório nos custos.
-- [ ] E-mail: três importações e histórico paginado.
-- [ ] Tela Extratos com filtros, totais, vínculos e ações seguras.
-- [ ] Testes, checagem de tipos, conferência no navegador e commit.
+- [x] RPCs atômicas de vínculo/ajuste/reversão, ignorar seguro e consulta paginada de extratos.
+- [x] Regras de custo dividido/soma, apelidos por palavras e testes dos casos de dezembro.
+- [x] Vincular saídas múltiplas, insumos/diferenças e fornecedor obrigatório nos custos.
+- [x] E-mail: três importações e histórico paginado com filtros.
+- [x] Tela Extratos com filtros, totais, vínculos e ações seguras.
+- [x] 149 testes Vitest; SQL real em PostgreSQL isolado com rollback, RLS e concorrência; checagem de tipos sem erros; navegador desktop/celular com respostas fictícias.
+- [ ] Conferir gravação e telas com sessão real da equipe — Supabase externo não permite gerar sessão neste ambiente. Testes locais não reproduzem os triggers completos e pg_safeupdate de produção.

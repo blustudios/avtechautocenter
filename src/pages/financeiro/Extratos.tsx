@@ -6,7 +6,6 @@ import { supabase } from '@/integrations/supabase/client';
 import { todaySP } from '@/lib/dates';
 import { formatCurrency } from '@/lib/format';
 import { preencherSaidaExtrato } from '@/lib/fechamento/saida';
-import { vincularManual } from '@/lib/conciliacao/servico';
 import { useExtratos, useReverterExtrato, type ExtratoLinha, type ExtratoVinculo } from '@/hooks/financeiro/useExtratos';
 import { useFornecedores } from '@/hooks/useFornecedores';
 import { useCategorias, useOrigens } from '@/hooks/financeiro/useFinanceiroData';
