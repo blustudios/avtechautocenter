@@ -304,8 +304,9 @@ export function conciliar(e: EntradaConciliacao): { vinculos: VinculoC[]; linhas
       const combos = acharCombinacoes(ls.map(l => cents(-l.valor)), cents(c.valor), 2, 3, 0, 2);
       combos.forEach(ids => opcoes.push(ids.map(i => ls[i])));
     }
-    if (opcoes.length === 1) vincular(opcoes[0], [{ tipo: 'servico_custo', id: c.id, valor: c.valor }], 'custo_dividido');
-    else if (opcoes.length > 1) for (const ls of opcoes) for (const l of ls) quase(l, 'custo_dividido', {
+    const concorrente = opcoes.length === 1 && e.custos.some(outro => outro.id !== c.id && !usado('servico_custo', outro.id) && outro.fornecedor_id === c.fornecedor_id && igual(outro.valor,c.valor) && !!outro.data_compra && diffDias(outro.data_compra,opcoes[0][0].data) >= -2 && diffDias(outro.data_compra,opcoes[0][0].data) <= 0);
+    if (opcoes.length === 1 && !concorrente) vincular(opcoes[0], [{ tipo: 'servico_custo', id: c.id, valor: c.valor }], 'custo_dividido');
+    else if (opcoes.length > 1 || concorrente) for (const ls of opcoes) for (const l of ls) quase(l, 'custo_dividido', {
       combinacoes: [[{ id: c.id, ref_tipo: 'servico_custo', valor: c.valor }]], linhas: ls.map(x => x.id), ambiguo: true,
     });
   }

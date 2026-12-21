@@ -9,7 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { formatCurrency } from '@/lib/format';
 import { addDias, diffDias } from '@/lib/conciliacao/datas';
-import { acharCombinacoes } from '@/lib/conciliacao/regras';
+import { sugerirCombinacaoSaida } from '@/lib/fechamento/combinacaoSaidas';
 import { normalizarTexto } from '@/lib/fornecedores/match';
 import { valorCusto, reprocessar } from '@/lib/conciliacao/servico';
 import type { Pendencia } from '@/hooks/useFechamento';
@@ -62,7 +62,7 @@ export function VincularSaidaDialog({ p, pre, onClose }: { p: Pendencia; pre?: P
     const {error}=await supabase.rpc('vincular_saidas',{p_linhas:[p.ref_id,...selecionadas.map(l=>l.id)],p_refs:escolhidos.map(c=>({ref_tipo:c.ref_tipo,ref_id:c.ref_id})),p_acao:acao}); if(error) throw error;
     if(acao==='ajustar') { try { await reprocessar(ini,fim); } catch { toast.warning('Vínculo salvo; não foi possível reprocessar outras linhas.'); } }
   },onSuccess:()=>{qc.invalidateQueries({queryKey:['fechamento']});qc.invalidateQueries({queryKey:['fin']});qc.invalidateQueries({queryKey:['servicos']});qc.invalidateQueries({queryKey:['extratos']});toast.success('Saídas vinculadas');onClose();},onError:(e:any)=>{toast.error(e.message);setConfirmar(null);query.refetch();}});
-  const sugerir=()=>{const base=candidatos.slice(0,20).filter(c=>c.valor>0);const combos=acharCombinacoes(base.map(c=>Math.round(c.valor*100)),Math.round(alvo*100),1,6,5,1);if(!combos.length){toast.info('Nenhuma combinação encontrada entre os 20 primeiros candidatos. Você pode selecionar manualmente.');return;}setSel(new Set(combos[0].map(i=>chave(base[i]))));};
+  const sugerir=()=>{const combo=sugerirCombinacaoSaida(candidatos,alvo,query.data?.linha.fornecedor_id??null,p.data);if(!combo){toast.info('Nenhuma combinação encontrada entre os 20 primeiros candidatos. Você pode selecionar manualmente.');return;}setSel(new Set(combo.map(i=>chave(candidatos[i]))));};
   const lista=candidatos.filter(c=>!busca.trim()||normalizarTexto(c.descricao).includes(normalizarTexto(busca)));
   return <><Dialog open onOpenChange={o=>!o&&!mutation.isPending&&onClose()}><DialogContent className="max-w-2xl max-h-[90dvh] overflow-y-auto bg-popover">
     <DialogHeader><DialogTitle>Vincular saídas a custos e lançamentos</DialogTitle></DialogHeader>
