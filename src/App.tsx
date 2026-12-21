@@ -25,6 +25,7 @@ import ConfigMarcasPneus from "@/pages/configuracoes/MarcasPneus";
 import ConfigFinanceiro from "@/pages/configuracoes/Financeiro";
 import ConfigIntegracoes from "@/pages/configuracoes/Integracoes";
 import Financeiro from "@/pages/Financeiro";
+import Extratos from "@/pages/financeiro/Extratos";
 import FinanceiroRecorrencias from "@/pages/financeiro/Recorrencias";
 import { MonthProvider } from "@/contexts/MonthContext";
 
@@ -51,6 +52,7 @@ function ProtectedRoutes() {
         <Route path="/fornecedores" element={<Fornecedores />} />
         <Route path="/estoque" element={<Estoque />} />
         <Route path="/financeiro" element={<Financeiro />} />
+        <Route path="/financeiro/extratos" element={<MonthProvider><Extratos /></MonthProvider>} />
         <Route path="/financeiro/recorrencias" element={<MonthProvider><FinanceiroRecorrencias /></MonthProvider>} />
         <Route path="/fechamento" element={<MonthProvider><Fechamento /></MonthProvider>} />
         <Route path="/dashboard" element={<Dashboard />} />

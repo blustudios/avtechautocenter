@@ -289,18 +289,43 @@ export function conciliar(e: EntradaConciliacao): { vinculos: VinculoC[]; linhas
     const um = disp.filter(c => cents(c.valor) === alvo);
     if (um.length) { const c = maisPerto(um, x => x.data_compra ?? l.data, l.data); vincular([l], [{ tipo: 'servico_custo', id: c.id, valor: c.valor }], 'custo'); }
   }
-  // f. Sums only use remaining costs purchased in [statement day−2, statement day].
+  // Cost split: 2–3 same-day outflows of one supplier → one remaining cost.
+  for (const c of e.custos) {
+    if (usado('servico_custo', c.id) || !c.fornecedor_id || !c.data_compra) continue;
+    const gruposC = new Map<string, LinhaC[]>();
+    for (const l of saidas()) {
+      const d = diffDias(c.data_compra, l.data);
+      if (res.get(l.id)?.fornecedor_id !== c.fornecedor_id || d < -2 || d > 0) continue;
+      gruposC.set(l.data, [...(gruposC.get(l.data) ?? []), l]);
+    }
+    const opcoes: LinhaC[][] = [];
+    for (const ls of gruposC.values()) {
+      if (ls.length > 20) continue;
+      const combos = acharCombinacoes(ls.map(l => cents(-l.valor)), cents(c.valor), 2, 3, 0, 2);
+      combos.forEach(ids => opcoes.push(ids.map(i => ls[i])));
+    }
+    if (opcoes.length === 1) vincular(opcoes[0], [{ tipo: 'servico_custo', id: c.id, valor: c.valor }], 'custo_dividido');
+    else if (opcoes.length > 1) for (const ls of opcoes) for (const l of ls) quase(l, 'custo_dividido', {
+      combinacoes: [[{ id: c.id, ref_tipo: 'servico_custo', valor: c.valor }]], linhas: ls.map(x => x.id), ambiguo: true,
+    });
+  }
+  // Sums: same supplier; legacy costs without supplier only on the statement day.
   for (const l of saidas()) {
     const alvo = cents(-l.valor);
     const forn = res.get(l.id)?.fornecedor_id;
     if (!forn) continue;
-    const doForn = e.custos.filter(c => {
-      if (!c.data_compra || usado('servico_custo', c.id) || c.fornecedor_id !== forn) return false;
+    const candidatos = e.custos.filter(c => {
+      if (!c.data_compra || usado('servico_custo', c.id)) return false;
       const d = diffDias(c.data_compra, l.data);
-      return d >= -2 && d <= 0;
-    }).slice(0, 20);
-    const combo = acharCombinacao(doForn.map(c => cents(c.valor)), alvo, 2, 4);
-    if (combo) vincular([l], combo.map(i => ({ tipo: 'servico_custo' as const, id: doForn[i].id, valor: doForn[i].valor })), 'custo_soma');
+      return d >= -2 && d <= 0 && (c.fornecedor_id === forn || (!c.fornecedor_id && d === 0));
+    }).sort((a,b) => a.id.localeCompare(b.id));
+    const combos = acharCombinacoes(candidatos.slice(0,20).map(c => cents(c.valor)), alvo, 2, 6, 0, 2);
+    if (combos.length === 1 && candidatos.length <= 20) {
+      vincular([l], combos[0].map(i => ({ tipo: 'servico_custo' as const, id: candidatos[i].id, valor: candidatos[i].valor })), 'custo_soma');
+    } else if (combos.length) quase(l, 'custo_soma', {
+      combinacoes: combos.map(ids => ids.map(i => ({ id: candidatos[i].id, ref_tipo: 'servico_custo', valor: candidatos[i].valor }))),
+      limite_candidatos: candidatos.length > 20,
+    });
   }
 
   // g. Several outflows of the same supplier on the same day summing to one expense entry.

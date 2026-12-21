@@ -16,6 +16,8 @@ import { confirmacaoFechar, diferencaDinheiro, passoDinheiro, passoExtratos, pod
 import { reprocessar, vincularManual } from '@/lib/conciliacao/servico';
 import { acaoPrincipal, temSugestao, tituloPendencia } from '@/lib/fechamento/pendencias';
 import { usePendenciasDia, useDinheiroDia, type Pendencia, type ResumoDia } from '@/hooks/useFechamento';
+import { useCategorias, useOrigens } from '@/hooks/financeiro/useFinanceiroData';
+import { preencherSaidaExtrato } from '@/lib/fechamento/saida';
 import { useFornecedores } from '@/hooks/useFornecedores';
 import { LancamentoSaidaDialog } from '@/components/financeiro/LancamentoSaidaDialog';
 import { DepositarDialog } from '@/components/financeiro/CaixaMovimentosDialogs';
@@ -57,6 +59,9 @@ export function CartaoDia({ dia, resumo, interCobre, pagamentoStone, temStoneVen
   const [vinc, setVinc] = useState<{ p: Pendencia; pre: PreSelecao | null } | null>(null);
   const [ign, setIgn] = useState<Pendencia | null>(null);
   const [apel, setApel] = useState<Pendencia | null>(null);
+  const { data: categorias = [] } = useCategorias();
+  const { data: origens = [] } = useOrigens();
+  const [insumo, setInsumo] = useState(false);
   const [lancar, setLancar] = useState<Pendencia | null>(null);
   const [parcela, setParcela] = useState<Pendencia | null>(null);
   const [lote, setLote] = useState(false);
@@ -129,6 +134,8 @@ export function CartaoDia({ dia, resumo, interCobre, pagamentoStone, temStoneVen
   const doReprocessar = () => run(async () => { const r = await reprocessar(dia, dia); toast.success(`Reprocessado: ${r.conciliadas} conciliadas, ${r.pendentes} pendentes`); });
 
   const onAcao = (p: Pendencia, a: AcaoPendencia) => {
+    setInsumo(a === 'insumo');
+    if (a === 'insumo') return setLancar(p);
     if (a === 'principal') {
       const ap = acaoPrincipal(p);
       if (ap.tipo === 'parcela') return setParcela(p);
@@ -157,13 +164,9 @@ export function CartaoDia({ dia, resumo, interCobre, pagamentoStone, temStoneVen
     setLote(false);
   });
 
+  const movimentoLancar = useQuery({ queryKey: ['fechamento', 'movimento-lancar', lancar?.ref_id], enabled: !!lancar, queryFn: async () => { const { data, error } = await supabase.from('extrato_linhas').select('movimento').eq('id', lancar!.ref_id).single(); if (error) throw error; return data.movimento; } });
   const fornLancar = lancar?.fornecedor_sugerido_id ? fornecedores.find(f => f.id === lancar.fornecedor_sugerido_id) : undefined;
-  const initialLancar = lancar ? {
-    id: '', tipo: 'saida', data: lancar.data, descricao: fornLancar?.nome ?? lancar.descricao,
-    categoria_id: fornLancar?.categoria_padrao_id ?? null, origem_id: fornLancar?.origem_padrao_id ?? null,
-    valor_previsto: Math.abs(Number(lancar.valor)), valor_realizado: Math.abs(Number(lancar.valor)), status_pagamento: 'pago',
-    recorrencia_id: null, is_auto: false, mes_referencia: lancar.data.slice(0, 7) + '-01', fornecedor_id: fornLancar?.id ?? null,
-  } as any : null;
+  const initialLancar = lancar ? preencherSaidaExtrato(lancar, fornLancar, categorias, origens, insumo, movimentoLancar.data) : null;
   const taxas = n(resumo?.vendas_stone_bruto) - n(resumo?.vendas_stone_liquido);
 
   return <section className="rounded-xl border border-border bg-card p-4 space-y-3" aria-label={`Dia ${ddmm(dia)}`}>

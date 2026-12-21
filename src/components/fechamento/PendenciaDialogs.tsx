@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { VincularSaidaDialog } from './VincularSaidaDialog';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
@@ -31,6 +32,7 @@ function useInvalidar() {
 export interface PreSelecao { ref_tipo: string; ref_id: string; valor: number; rotulo: string }
 /** `pre` opens the dialog with a suggested candidate already selected. */
 export function VincularDialog({ p, onClose, pre }: { p: Pendencia | null; onClose: () => void; pre?: PreSelecao | null }) {
+  if (p && p.ref_tipo === 'extrato_linha' && Number(p.valor) < 0) return <VincularSaidaDialog key={p.ref_id} p={p} onClose={onClose} pre={pre} />;
   if (p && p.ref_tipo === 'extrato_linha' && Number(p.valor) > 0 && (!pre || pre.ref_tipo === 'servico_pagamento')) return <VincularEntradaDialog p={p} onClose={onClose} pre={pre} />;
   return <VincularSimplesDialog p={p} onClose={onClose} pre={pre} />;
 }

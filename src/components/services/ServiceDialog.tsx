@@ -2,7 +2,7 @@ import { reprocessar } from '@/lib/conciliacao/servico';
 import { todaySP, resolveDataEncerramento } from '@/lib/dates';
 import { FormaPagamentoCustoSelect } from '@/components/financeiro/FormaPagamentoCustoSelect';
 import { syncSaquesCusto } from '@/lib/financeiro/custoCaixa';
-import { custoMudou, type CustoConcCampos } from '@/lib/custosServico';
+import { custoMudou, custoPrecisaFornecedor, type CustoConcCampos } from '@/lib/custosServico';
 import { useState, useEffect, useMemo } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -333,6 +333,7 @@ export function ServiceDialog({ open, serviceId, defaultClienteCpf, initialStatu
   };
 
   const handleSave = async (finalizeAfter = false) => {
+    if (custos.some(c => custoPrecisaFornecedor(c, !!(c.id && custoConc[c.id]?.fechado)))) { toast.error('Informe o fornecedor dos custos com pagamento diferente de Dinheiro.'); return; }
     // Validate payments flagged as Pago (skip for orçamento)
     if (!isOrcamento && !finalizeAfter) {
       const pagErrors = validatePagamentosPagos();
@@ -537,6 +538,7 @@ export function ServiceDialog({ open, serviceId, defaultClienteCpf, initialStatu
   };
 
   const handleExecuteService = async () => {
+    if (custos.some(c => custoPrecisaFornecedor(c, !!(c.id && custoConc[c.id]?.fechado)))) { toast.error('Informe o fornecedor dos custos com pagamento diferente de Dinheiro.'); return; }
     setForm(f => ({ ...f, status: 'em_progresso', data_entrada: f.data_entrada || todaySP() }));
     // Save with status change
     setLoading(true);

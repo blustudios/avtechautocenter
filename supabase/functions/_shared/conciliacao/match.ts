@@ -14,8 +14,14 @@ export interface ApelidoExtrato {
 /** Returns the supplier ID; longer aliases win. Empty aliases never match. */
 export function encontrarFornecedorPorTextoExtrato(texto: string, apelidos: ApelidoExtrato[]): string | null {
   const normalizado = normalizarTexto(texto);
-  const matches = apelidos.filter(a => a.apelido_normalizado && normalizado.includes(a.apelido_normalizado));
+  const palavras = new Set(normalizado.split(' '));
+  const matches = apelidos.filter(a => {
+    if (!a.apelido_normalizado) return false;
+    const tokens = a.apelido_normalizado.split(' ').filter(w => w.length >= 3);
+    return normalizado.includes(a.apelido_normalizado) || (tokens.length > 0 && tokens.every(w => palavras.has(w)));
+  });
   matches.sort((a, b) => b.apelido_normalizado.length - a.apelido_normalizado.length || a.fornecedor_id.localeCompare(b.fornecedor_id));
+  if (matches[0] && matches.some(a => a.apelido_normalizado.length === matches[0].apelido_normalizado.length && a.fornecedor_id !== matches[0].fornecedor_id)) return null;
   return matches[0]?.fornecedor_id ?? null;
 }
 export function encontrarConflitoApelido<T extends { id: string; nome: string; fornecedor_apelidos: ApelidoExtrato[] }>(

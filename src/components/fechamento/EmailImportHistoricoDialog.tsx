@@ -1,0 +1,10 @@
+import { useState } from 'react';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useEmailImportHistorico } from '@/hooks/useEmailImportHistorico';
+import { EmailImportLista } from './EmailImportLista';
+export function EmailImportHistoricoDialog({onClose}: {onClose:()=>void}) {
+ const [pagina,setPagina]=useState(0);const [status,setStatus]=useState('todos');const q=useEmailImportHistorico(pagina,status,true);
+ return <Dialog open onOpenChange={o=>!o&&onClose()}><DialogContent className="max-w-2xl max-h-[90dvh] overflow-y-auto bg-popover"><DialogHeader><DialogTitle>Histórico de importações por e-mail</DialogTitle></DialogHeader><Select value={status} onValueChange={s=>{setStatus(s);setPagina(0);}}><SelectTrigger aria-label="Status das importações"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="todos">Todos</SelectItem><SelectItem value="ok">OK</SelectItem><SelectItem value="erro">Erro</SelectItem></SelectContent></Select>{q.isLoading?<p>Carregando...</p>:q.isError?<p role="alert">Não foi possível carregar o histórico. <Button variant="outline" onClick={()=>q.refetch()}>Tentar novamente</Button></p>:<><p className="text-xs text-muted-foreground">{q.data?.total??0} importações</p>{q.data?.itens.length?<EmailImportLista itens={q.data.itens}/>:<p>Nenhuma importação neste filtro.</p>}</>}<div className="flex justify-between gap-2"><Button variant="outline" disabled={pagina===0||q.isFetching} onClick={()=>setPagina(p=>p-1)}>Anterior</Button><span className="text-sm self-center">Página {pagina+1}</span><Button variant="outline" disabled={(pagina+1)*20>=(q.data?.total??0)||q.isFetching} onClick={()=>setPagina(p=>p+1)}>Próxima</Button></div><DialogFooter><Button variant="outline" onClick={onClose}>Fechar</Button></DialogFooter></DialogContent></Dialog>;
+}

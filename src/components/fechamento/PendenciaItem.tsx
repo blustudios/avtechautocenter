@@ -5,7 +5,7 @@ import { formatCurrency } from '@/lib/format';
 import { acaoPrincipal, candidatosParcela, DICA_QUASE, podeLancar, tituloPendencia } from '@/lib/fechamento/pendencias';
 import type { Pendencia } from '@/hooks/useFechamento';
 
-export type AcaoPendencia = 'principal' | 'vincular' | 'lancar' | 'ignorar' | 'apelido' | 'parcela';
+export type AcaoPendencia = 'principal' | 'vincular' | 'lancar' | 'ignorar' | 'apelido' | 'parcela' | 'insumo';
 
 export function PendenciaItem({ p, somenteLeitura, onAcao }: { p: Pendencia; somenteLeitura: boolean; onAcao: (a: AcaoPendencia) => void }) {
   const acao = acaoPrincipal(p);
@@ -13,6 +13,7 @@ export function PendenciaItem({ p, somenteLeitura, onAcao }: { p: Pendencia; som
   const info = p.pendencia_info;
   const dica = p.regra_quase && p.regra_quase !== 'parcela_em_aberto' ? `${DICA_QUASE[p.regra_quase] ?? p.regra_quase}${p.regra_quase === 'cartoes' && info ? ` — esperado ${formatCurrency(info.esperado)}, recebido ${formatCurrency(info.recebido)}` : ''}` : null;
   const extras: { k: AcaoPendencia; label: string }[] = [
+    podeLancar(p) && { k: 'insumo' as const, label: 'Lançar como insumo' },
     acao.tipo !== 'vincular' && { k: 'vincular' as const, label: 'Vincular manualmente' },
     acao.tipo !== 'lancar' && podeLancar(p) && { k: 'lancar' as const, label: 'Lançar' },
     { k: 'ignorar' as const, label: 'Ignorar' },

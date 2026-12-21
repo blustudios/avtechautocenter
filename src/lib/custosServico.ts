@@ -8,3 +8,8 @@ export function custoMudou(o: CustoConcCampos, a: { valor: string; quantidade: s
     || (a.forma_pagamento || 'Débito') !== o.forma_pagamento
     || (a.fornecedor_id || '') !== o.fornecedor_id;
 }
+
+/** Legacy locked costs are read-only; all other non-cash costs require a supplier. */
+export function custoPrecisaFornecedor(c: { item: string; fornecedor_id: string; forma_pagamento: string }, bloqueado = false): boolean {
+  return !bloqueado && !!c.item.trim() && c.forma_pagamento !== 'Dinheiro' && !c.fornecedor_id;
+}

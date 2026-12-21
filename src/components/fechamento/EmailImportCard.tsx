@@ -1,15 +1,13 @@
+import { useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { EmailImportHistoricoDialog } from './EmailImportHistoricoDialog';
+import { EmailImportLista } from './EmailImportLista';
 import { useQuery } from '@tanstack/react-query';
 import { Mail } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
-import { Badge } from '@/components/ui/badge';
-
-interface Arquivo { nome: string; status: string; origem?: string; novas?: number; existentes?: number; motivo?: string; erro?: string }
-interface Detalhes { remetente?: string; assunto?: string; arquivos?: Arquivo[] }
-
-const COR: Record<string, string> = { ok: 'bg-green-500/15 text-green-400', erro: 'bg-red-500/15 text-red-400', rejeitado: 'bg-yellow-500/15 text-yellow-400', processando: 'bg-muted text-muted-foreground' };
-const fmt = (s: string) => new Date(s).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
 export function EmailImportCard() {
+  const [historico, setHistorico] = useState(false);
   const endereco = useQuery({ queryKey: ['config', 'email_inbound_endereco'], queryFn: async () => {
     const { data } = await supabase.from('config_integracoes').select('valor').eq('chave', 'email_inbound_endereco').maybeSingle();
     return typeof data?.valor === 'string' && data.valor.trim() ? data.valor : null;
@@ -21,7 +19,7 @@ export function EmailImportCard() {
   } });
   const execs = useQuery({ queryKey: ['integracao_execucoes', 'email'], refetchInterval: 60_000, queryFn: async () => {
     const { data, error } = await supabase.from('integracao_execucoes').select('id, inicio, status, mensagem_erro, linhas_novas, linhas_existentes, detalhes')
-      .eq('integracao', 'email').order('inicio', { ascending: false }).limit(10);
+      .eq('integracao', 'email').order('inicio', { ascending: false }).order('id', { ascending: false }).limit(3);
     if (error) throw error;
     return data;
   } });
@@ -36,19 +34,11 @@ export function EmailImportCard() {
     <div className="space-y-2">
       <p className="text-xs text-muted-foreground">Últimas importações</p>
       {execs.data?.length === 0 && <p className="text-sm text-muted-foreground">Nenhum e-mail recebido ainda.</p>}
-      {execs.data?.map(e => {
-        const d = (e.detalhes ?? {}) as Detalhes;
-        return <div key={e.id} className="rounded border border-border p-2 text-xs space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge className={COR[e.status] ?? ''} variant="outline">{e.status}</Badge>
-            <span>{fmt(e.inicio)}</span><span className="text-muted-foreground truncate">{d.remetente}</span>
-            {e.status === 'ok' && <span>{e.linhas_novas} novas · {e.linhas_existentes} já existentes</span>}
-          </div>
-          {d.assunto && <p className="text-muted-foreground truncate">{d.assunto}</p>}
-          {d.arquivos?.map((a, i) => <p key={i}>{a.nome}: {a.status === 'ok' ? `${a.origem === 'inter' ? 'Inter' : a.origem === 'stone_vendas' ? 'Venda Stone' : 'Stone'} · ${a.novas} novas / ${a.existentes} existentes` : a.motivo ?? a.erro ?? a.status}</p>)}
-          {e.mensagem_erro && <p className="text-red-400">{e.mensagem_erro}</p>}
-        </div>;
-      })}
+      {execs.isError && <p role="alert">Não foi possível carregar as importações.</p>}
+      <EmailImportLista itens={(execs.data ?? []) as any} />
+      <Button variant="outline" onClick={() => setHistorico(true)}>Histórico</Button>
+      {historico && <EmailImportHistoricoDialog onClose={() => setHistorico(false)} />}
+
     </div>
   </div>;
 }

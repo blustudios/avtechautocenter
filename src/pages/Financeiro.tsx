@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom';
+import { Button } from '@/components/ui/button';
 import { Wallet } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { MonthProvider } from '@/contexts/MonthContext';
@@ -18,6 +20,7 @@ export default function Financeiro() {
             <h1 className="text-2xl font-bold text-foreground">Financeiro</h1>
           </div>
           <div className="flex items-center gap-2">
+            <Button variant="outline" asChild><Link to="/financeiro/extratos">Extratos</Link></Button>
             <MonthSelector />
             <NotificationsBell />
           </div>

@@ -1448,6 +1448,17 @@ export type Database = {
         }[]
       }
       is_staff: { Args: { _user_id: string }; Returns: boolean }
+      listar_extratos: {
+        Args: {
+          p_busca?: string
+          p_fim: string
+          p_inicio: string
+          p_origem: string
+          p_pagina?: number
+          p_status?: string
+        }
+        Returns: Json
+      }
       marcar_parcela_paga: {
         Args: { p_lancamento_id: string; p_linha_id: string }
         Returns: undefined
@@ -1489,6 +1500,10 @@ export type Database = {
           total_taxas: number
         }[]
       }
+      reverter_extrato: {
+        Args: { p_acao: string; p_id: string }
+        Returns: string[]
+      }
       salvar_fornecedor_com_apelidos: {
         Args: { p_apelidos: string[]; p_dados: Json; p_id: string }
         Returns: string
@@ -1496,6 +1511,10 @@ export type Database = {
       stone_vendas_corte: { Args: Record<PropertyKey, never>; Returns: string }
       valor_busca: { Args: { p: string }; Returns: number }
       verificar_cron_token: { Args: { p_token: string }; Returns: boolean }
+      vincular_saidas: {
+        Args: { p_acao?: string; p_linhas: string[]; p_refs: Json }
+        Returns: string
+      }
     }
     Enums: {
       app_role: "admin" | "staff"

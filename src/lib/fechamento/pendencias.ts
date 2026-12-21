@@ -16,6 +16,7 @@ const R = (v: number) => formatCurrency(Math.abs(Number(v)));
 const br = (d?: string | null) => d ? d.split('-').reverse().slice(0, 2).join('/') : '';
 
 export const DICA_QUASE: Record<string, string> = {
+  custo_soma: 'Pode corresponder a vários custos; confira a combinação', custo_dividido: 'Pode corresponder a um custo pago em várias saídas',
   cartoes: 'Cartões: soma não bateu', pix_maquininha_data_diferente: 'Pix maquininha com data diferente',
   pix_inter_data_diferente: 'Pix CNPJ com data diferente', lancamento_valor_diferente: 'Lançamento do fornecedor com valor diferente',
   venda_stone_quase: 'Pagamento parecido com data ou tipo/parcelas diferente', venda_stone_varias_os: 'Pode corresponder a várias OS',
@@ -75,6 +76,7 @@ export function acaoPrincipal(p: PendenciaTexto): AcaoPrincipal {
   if (p.ref_tipo === 'extrato_linha' && parc.length === 1) return { tipo: 'parcela', rotulo: 'Confirmar parcela', lancamento_id: parc[0].lancamento_id };
   const s = p.ref_tipo === 'extrato_linha' ? sugestaoUnica(p) : null;
   if (s) return { tipo: 'vincular_sugestao', rotulo: `Vincular a ${s.rotulo}`, sugestao: s };
+  if (p.ref_tipo === 'extrato_linha' && ['custo_soma','custo_dividido'].includes(p.regra_quase ?? '')) return { tipo: 'vincular', rotulo: 'Conferir combinação' };
   if (podeLancar(p)) return { tipo: 'lancar', rotulo: p.fornecedor_sugerido ? `Lançar como ${p.fornecedor_sugerido}` : 'Lançar despesa' };
   return { tipo: 'vincular', rotulo: 'Vincular' };
 }

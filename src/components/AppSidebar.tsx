@@ -19,6 +19,7 @@ const items = [
   { title: 'Fornecedores e Favorecidos', url: '/fornecedores', icon: Truck },
   { title: 'Estoque', url: '/estoque', icon: Package },
   { title: 'Financeiro', url: '/financeiro', icon: Wallet },
+  { title: 'Extratos', url: '/financeiro/extratos', icon: FileBarChart },
   { title: 'Fechamento', url: '/fechamento', icon: CalendarCheck },
   { title: 'Dashboard', url: '/dashboard', icon: BarChart3 },
   { title: 'Relatórios', url: '/relatorios', icon: FileBarChart },
@@ -48,7 +49,7 @@ export function AppSidebar() {
                   <SidebarMenuButton asChild>
                     <NavLink
                       to={item.url}
-                      end={item.url === '/'}
+                      end={item.url === '/' || item.url === '/financeiro'}
                       className="hover:bg-sidebar-accent"
                       activeClassName="bg-sidebar-accent text-primary font-medium"
                     >
